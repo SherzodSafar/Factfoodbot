@@ -33,6 +33,7 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - `act_lib` — Saytbot kunlik hisobot (Meta 💰 / Bepul 🆓 alohida).
 - `tgt_plus` — tavsiyalar (`tp_candidates`, reestrdagi sybozor_id lar o'tkazib yuboriladi).
 - `capi_lib` — **Sayt → Meta CAPI** (15.12 qo'shildi): buyurtmada server Lead (event_id brauzer bilan bir xil, sha256 telefon/ism, fbp/fbc, IP, UA); cron 15 daqiqada sayt lidlarini Sybozor buyurtmalari bilan bog'lab, «delivered» → Purchase. Log: `post_data/capi.log`.
+- `att_lib` — **Kuzatish (atributsiya)** (15.12): reklama ref'i (fbsayt…) bilan kelgan odamni telefon (oxirgi 9 raqam) bo'yicha 7 kun kuzatadi: asosiy / cross (boshqa mahsulot) / qaytgan buyurtmalar, ikki xil CPL (asosiy vs hammasi), Sybozor statuslari. Har kuni 00:xx da botga 7 kunlik hisobot. Xarita: `tgt_cfg('att_ads')`, standart `fbsayt → 6×7`. `post_data/att_people.json` (60 kun).
 - Data kanal kreativlari: `post_data/raw.json` → `st_get($y['tg'], $file)` (store_lib).
 - Musiqa: serverda `post_data/music/m1–m4.m4a`; Freesound API (CC0 filtri bilan) — kalit Environment'da saqlangan.
 
@@ -50,6 +51,7 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 |---|---|---|---|
 | Old oyna soyabon (lobovoy), sid 93, pid 1790000093 | 120258024669900012 | $3/kun | ~$5 dan keyin CPL > $0.25 → to'xtatish (bot BE $0.23) |
 | Chexol 6×10, sid 112, pid 1790000112 | 120258026598290012 | $5/kun | 3 kun ichida CPL > $0.25 → to'xtatish |
+| Aqlli inkubator, sid 86, pid 1790000086 (599k, kom. 80k) | 120258034779870012 (guruh 120258034847450012; reklamalar A 120258034921570012, B 120258034921560012; forma 960130250386988) | $5/kun | 3 kun; CPL > $0.40 → yomon videoni/testni to'xtatish (BE ≈ $0.39) |
 | 6×7 sayt sinovi (sayt formasi, piksel LEAD) | «Brezent 6x7 — SAYT sinovi» | — | CAPI qo'shildi 15.12; 1–2 haftada CPL ni forma bilan solishtirish |
 | 6×7 «narxli video v2 (alohida)» | 120257973719020012 | $10 | dizayn 1–4 qo'shilgan; «montaj v2 (forma)» o'chirilmasin (foydalanuvchi so'rovi) |
 
@@ -62,10 +64,17 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - 5×8 (sotuvda yo'q) ni sayt/Mini App'dan yashirish.
 - Ko'rpacha 399k kampaniyasini (120257652369840012, PAUSED) yoqish.
 
+## AI sotuvchi personaj (reja, yangi sessiyada)
+- Bosh sahifada (buyurtmadan keyingi redirect bilan ham) paydo bo'ladigan «Malika»: rasm almashtirish animatsiyasi (nafas, ko'z yumish, audio bo'yicha og'iz, pozalar), Gemini chat, mahsulot slaydlari, A/B (ref=ai).
+- Ovoz: serverda edge-tts ishlamaydi (Python 3.6) → salomlashuv va mahsulot pitchlari oldindan ovozlanadi; dinamik javoblar matn.
+- Personaj rasmlari data kanalda tg135–tg149 (15.12 yuklangan).
+
 ## Video uslubi
 - Suzuvchi belgi: Telegram ko'k doira + «@ArzonMarketim_bot» (oq/qora chiziq yoki och fonda to'q yozuv), ekran bo'ylab sin-harakat. Yashil logo EMAS.
 - Ovoz: edge-tts uz-UZ-SardorNeural; orqa musiqa ovoz paytida pasayadi (sidechain), loudnorm -14 LUFS.
 - Faqat CC0 musiqa (reklama uchun).
+- Doimiy narx yozuvi (tepada qizil «599 000 so'm») + oxirida qizil narx banneri; aytilayotgan gaplar yozuv bo'lib chiqadi.
+- Buyurtma CTA ovozi kerak bo'lsa: saytdagi mahsulot videolaridan olish. Ovoz jinsini F0 bilan emas, QULOQ/ishonchli usul bilan tekshirish — 15.12 da 6×7 videosidagi (ed/in/a.mp4) ovoz «ayol» deb olingan, aslida ERKAK chiqdi. Keyingi safar ayol ovozi talab qilinsa, aniq tasdiqlash kerak.
 
 ## Sessiyalardan foydalanish
 - Har yirik ish uchun yangi sessiya; boshida «docs/ARZON_MARKET.md ni o'qi» deyiladi.
