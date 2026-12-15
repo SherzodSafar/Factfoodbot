@@ -36,6 +36,15 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - Data kanal kreativlari: `post_data/raw.json` → `st_get($y['tg'], $file)` (store_lib).
 - Musiqa: serverda `post_data/music/m1–m4.m4a`; Freesound API (CC0 filtri bilan) — kalit Environment'da saqlangan.
 
+### 👩‍💼 Malika — saytdagi AI sotuvchi (15.12)
+- Fayllar (market/): `malika.js` (suzuvchi personaj + chat oynasi), `malika.php` (API: `?a=cfg`, POST `chat`/`ev`, `?a=stats` — faqat admin qurilmasi), `malika_lib.php`, `malika_tick.php` (cron.php fonda ishga tushiradi, lock bilan).
+- Ulangan: `index.php` va `product.php` da track.js dan keyin `<script src="malika.js?v=1" defer>`. Yangi sahifaga ham shu qator qo'shilsa — u yerda ham suzadi.
+- Rasmlar: data-kanal «🎞 Xom» tg135–tg148 (tg149 — poza varag'i). Server o'zi oladi (st_get), GD bilan fonini olib → `malika/f/<poza>.webp` (base, blink, talk, wave, wave_t, stop, stop_t, point, point_t, listen, think, thumb, laugh, sorry). Deploy API webp/png qabul qilmaydi — shuning uchun server yasaydi. Qayta yasash: `malika/f/*.webp` ni o'chirish.
+- Ovoz: serverda edge-tts (`python311 -m pip install --user edge-tts`), uz-UZ-MadinaNeural. Iboralar (salom/tong/kech/qaytdi/rahmat/slaydlar) + har bir sotuvdagi mahsulot ta'rifi (Gemini 2–3 gap + aniq narx) → `malika/v/*.mp3`; indeks `post_data/malika_voice.json` (lab sinxroni uchun 50 ms balandlik konverti `e`). Mahsulot nomi/tavsifi/narxi o'zgarsa — qayta ovozlanadi.
+- Suhbat: Gemini (flash-lite → flash), faqat katalogdagi mahsulotlar, JSON javob → slaydlar. IP ga soatiga 40 savol. Jurnal: `post_data/malika/chat-KUN.jsonl`, hodisalar `ev-KUN.jsonl`, xatolar `err-KUN.jsonl`.
+- Xulq: ekran bo'ylab sekin suzadi (ko'proq chetlarda), tugma/forma/qidiruv ustiga tushmaydi, aylantirishda xiralashadi, maydonga yozilganda yashirinadi, sudrab qo'yish mumkin, «–» bilan chetga yig'iladi. Ovoz faqat bosilganda.
+- A/B: `post_data/malika_cfg.json` → `{"ab":50,"on":true}` (ko'rinish ulushi %). Guruh localStorage `am_ml_g`; `?malika=1/0` majburlaydi. Malika bilan muloqot qilgan va boshqa ref'i yo'q bo'lsa → buyurtma `ref=ai`. Statistika: `malika.php?a=stats` (A/B: tashrif, ochdi, yozdi, buyurtma, Malika orqali).
+
 ### Reestrga mahsulot qo'shish (yangi reklama yoqilganda)
 `$P['p'.$pid] = ['nomi','komissiya','delivery','campaign','sotuvda'=>true,'pid','adset','forms'=>[...],'ads'=>[...],'new'=>true,'aud','created','stream'=>'a']` + `be_rate` bilan delivery/del_info → `tgt_write('products',$P)`.
 
@@ -54,6 +63,7 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 | 6×7 «narxli video v2 (alohida)» | 120257973719020012 | $10 | dizayn 1–4 qo'shilgan; «montaj v2 (forma)» o'chirilmasin (foydalanuvchi so'rovi) |
 
 ## Rejalashtirilgan tekshiruvlar
+- ~22.12 — Malika A/B natijasi (`malika.php?a=stats`): B guruh konversiyasi A dan yuqorimi; chat jurnalidan noto'g'ri javoblarni ko'rish.
 - 16.12 — avto zaryadlovchi tekshiruvi (BE $0.43, bot hisobi).
 - 19.12 — sayt formasi vs Meta formasi solishtirish.
 
