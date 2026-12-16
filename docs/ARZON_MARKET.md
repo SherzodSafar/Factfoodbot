@@ -55,6 +55,7 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 | 6×7 sayt sinovi (sayt formasi, piksel LEAD) | «Brezent 6x7 — SAYT sinovi» | — | CAPI qo'shildi 15.12; 1–2 haftada CPL ni forma bilan solishtirish |
 | 6×7 «narxli video v2 (alohida)» | 120257973719020012 | $10 | dizayn 1–4 qo'shilgan; «montaj v2 (forma)» o'chirilmasin (foydalanuvchi so'rovi) |
 | Shaffof yomg'ir brezent 3×5, sid 121, pid 1797404769 (199k, kom. 40k) | 120258050989340012 (guruh 120258050991310012; reklama 120258050999820012; forma 1199668872526244; video tg153 + bot belgisi) | $5/kun | 3 kun; CPL > $0.36 → to'xtatish (bot BE $0.356) |
+| Uzum karta referal (traffic, havola bosish, moliyaviy toifa) | 120258051558680012 (guruh 120258051562400012; reklama 120258051583870012; video tg154) | $3/kun | ochilgan kartalarni Uzum botidan sanab, xarajatga bo'lish; 1 karta > $1.5 → to'xtatish |
 | Chexol 3×5 v6 (chizma + real, 16.12) | «Chexol» 120256435677820012, guruh 120256435677830012; reklama 120258049786460012, video 2682593035538800, forma 3914956861979965 | kampaniya byudjeti | eski «26.11 12:30» (CPL $0.33, BE ~$0.34) bilan solishtirish; 3–4 kunda yaxshirog'i qoladi |
 
 ## Rejalashtirilgan tekshiruvlar
