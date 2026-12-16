@@ -54,6 +54,7 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 | Aqlli inkubator, sid 86, pid 1790000086 (599k, kom. 80k) | 120258034779870012 (guruh 120258034847450012; reklamalar A 120258034921570012, B 120258034921560012; forma 960130250386988) | $5/kun | 3 kun; CPL > $0.40 → yomon videoni/testni to'xtatish (BE ≈ $0.39) |
 | 6×7 sayt sinovi (sayt formasi, piksel LEAD) | «Brezent 6x7 — SAYT sinovi» | — | CAPI qo'shildi 15.12; 1–2 haftada CPL ni forma bilan solishtirish |
 | 6×7 «narxli video v2 (alohida)» | 120257973719020012 | $10 | dizayn 1–4 qo'shilgan; «montaj v2 (forma)» o'chirilmasin (foydalanuvchi so'rovi) |
+| Chexol 3×5 v6 (chizma + real, 16.12) | «Chexol» 120256435677820012, guruh 120256435677830012; reklama 120258049786460012, video 2682593035538800, forma 3914956861979965 | kampaniya byudjeti | eski «26.11 12:30» (CPL $0.33, BE ~$0.34) bilan solishtirish; 3–4 kunda yaxshirog'i qoladi |
 
 ## Rejalashtirilgan tekshiruvlar
 - 16.12 — avto zaryadlovchi tekshiruvi (BE $0.43, bot hisobi).
@@ -79,3 +80,6 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 ## Sessiyalardan foydalanish
 - Har yirik ish uchun yangi sessiya; boshida «docs/ARZON_MARKET.md ni o'qi» deyiladi.
 - Ish tugagach shu fayl yangilanadi (yangi ID'lar, qoidalar, natijalar).
+
+## Saytda bir raqamdan bir necha mahsulot
+- webhook.php har mahsulotni o'z Sybozor webhook'iga alohida yuboradi (ism + to'liq telefon). 25.11–15.12: 17 ta ko'p mahsulotli tashrif, 2-3-mahsulotlarning 17/24 tasi komissiyali tushgan, 2 tasi «Amount 0» (o'xshash mahsulot: chexol 5×8→6×10, ko'rpacha 1→2 kishilik — Sybozor takror deb hisoblaydi), 5 tasi kanalda topilmadi.
