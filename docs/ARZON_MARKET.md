@@ -85,3 +85,10 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 
 ## Saytda bir raqamdan bir necha mahsulot
 - webhook.php har mahsulotni o'z Sybozor webhook'iga alohida yuboradi (ism + to'liq telefon). 25.11–15.12: 17 ta ko'p mahsulotli tashrif, 2-3-mahsulotlarning 17/24 tasi komissiyali tushgan, 2 tasi «Amount 0» (o'xshash mahsulot: chexol 5×8→6×10, ko'rpacha 1→2 kishilik — Sybozor takror deb hisoblaydi), 5 tasi kanalda topilmadi.
+
+## Reja: Instagram aktuallari (Chrome kengaytmasi orqali, keyinroq)
+- Har kategoriya uchun bitta aktual, nomi saytdagi kategoriya bilan bir xil: Avto tovarlar (15), Elektronika va gadjetlar (7), Oshxona anjomlari (7), Uy-ro'zg'or (8), Hovli va dam olish (14), Asboblar (11), Yoritish (3), Salomatlik va massaj (3), Kiyim va aksessuarlar (3), Bolalar uchun (1), Oziq-ovqat (1) — 16.12 holatiga 77 ta sotuvdagi mahsulot.
+- Ichida: har mahsulot uchun 1 istoriya — rasm + narx + mahsulot sahifasiga havola stikeri (havola stikeri API'da yo'q → Chrome kengaytmasi / qo'lda).
+- Alohida aktual: «Uzum karta» (https://b.2u.uz/ref?c=50&a=Vvsv9b87RR).
+- Biz tayyorlaydiganlar: istoriya kadrlari (1080×1920) va bir xil uslubdagi muqovalar.
+- Uzum reklamasi: Instagram izohlari API orqali o'chirildi (16.12); Facebook izohlarini API orqali o'chirib bo'lmaydi.
