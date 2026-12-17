@@ -92,3 +92,8 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - Alohida aktual: «Uzum karta» (https://b.2u.uz/ref?c=50&a=Vvsv9b87RR).
 - Biz tayyorlaydiganlar: istoriya kadrlari (1080×1920) va bir xil uslubdagi muqovalar.
 - Uzum reklamalari: Instagram izohlari API orqali o'chirildi (16.12, uchala reklama); Facebook izohlarini API orqali o'chirib bo'lmaydi.
+
+## 17.12 yangilanishlar
+- Elektr ko'rpacha: Sybozor guruhidagi yangi kreativga (17.12) ikkala narx (1 kishilik 150×70 — 199 000; 2 kishilik 180×150 — 399 000) butun video davomida yozildi. Kampaniya «Elektr Ko'rpacha - ayol» (120257337677130012), ad set 120257337678320012 ga yangi reklama 120258072710210012 qo'shildi (forma 1129692386111846). IG izohlari reklama tasdiqlangach o'chiriladi.
+- Yordamchi (Mini App AI): Gemini band bo'lsa keyingi modelga o'tadi — flash-lite-latest → 3.5-flash-lite → 3.1-flash-lite → flash-latest (ai_lib, ig_lib, malika_lib).
+- ChiptaRadar: temir yo'l sayti yangi anti-bot tekshiruvi (RISK_FLOW_REQUIRED) qo'ydi; aylanib o'tilmaydi. Bot 30 daqiqa kutib qayta urinadi, foydalanuvchiga tushunarli matn ko'rsatadi, KZ yo'nalishlari ishlayveradi.
