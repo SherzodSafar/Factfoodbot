@@ -26,6 +26,18 @@ function startHttp() {
 async function main() {
   startHttp();
   await prisma.$connect();
+  // Faqat egasi(lar) foydalana oladi: OWNER_IDS="123,456". Boshqalarga hech qanday javob berilmaydi.
+  const owners = (process.env.OWNER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (owners.length) {
+    bot.use((ctx, next) => {
+      const id = ctx.from && String(ctx.from.id);
+      if (!id || !owners.includes(id)) return undefined;
+      return next();
+    });
+  }
+  const users = await prisma.user.findMany({ orderBy: { id: 'asc' } });
+  console.log(`[users] ${users.map((u) => `${u.telegramId}:${u.firstName || ''}:@${u.username || ''}`).join(' | ')}`);
+  console.log(`[access] ${owners.length ? `faqat ${owners.join(',')}` : 'hamma uchun ochiq'}`);
   registerBotRoutes(bot);
 
   await bot.telegram.setMyCommands([

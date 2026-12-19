@@ -18,6 +18,8 @@ const prisma = require('../database/connection');
 // ADMIN_ID berilmagan bo'lsa — botdan birinchi foydalangan odam admin hisoblanadi
 async function adminChatId() {
   if (config.ADMIN_ID) return config.ADMIN_ID;
+  const owners = (process.env.OWNER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (owners.length) return owners[0];
   const first = await prisma.user.findFirst({ orderBy: { id: 'asc' } }).catch(() => null);
   return first ? String(first.telegramId) : null;
 }
@@ -102,7 +104,9 @@ async function runCycle(bot) {
   running = true;
   try {
     await Watch.expireBefore(todayStr());
-    const all = await Watch.listAllActive();
+    const owners = (process.env.OWNER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const all = (await Watch.listAllActive())
+      .filter((w) => !owners.length || owners.includes(String(w.user.telegramId)));
     const groups = new Map();
     for (const w of all) {
       const key = `${w.fromCity}|${w.toCity}|${w.date}`;

@@ -12,35 +12,61 @@ const scraper = require('./railwayScraper');
 const { norm, sleep } = scraper;
 const BASE = new URL(config.SITE_URL).origin;
 
-async function login(page, email, password) {
+/** Kirish: pochta yoki telefon raqam (+998...) va parol */
+async function login(page, loginId, password) {
   await page.goto(`${BASE}/uz/auth/login`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   await page.locator('input[type="password"]').first().waitFor({ state: 'attached', timeout: 30_000 });
+  await sleep(1200);
+  const digits = String(loginId).replace(/\D/g, '');
+  const isPhone = !/@/.test(loginId) && digits.length >= 9;
+  const tab = isPhone ? 'telefon' : 'pochta';
+  await page.evaluate((t) => {
+    const re = new RegExp(`^\\s*${t}\\s*$`, 'i');
+    const els = [...document.querySelectorAll('button, a, li, span, div')]
+      .filter((x) => x.offsetParent !== null && re.test(x.innerText || ''))
+      .sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length);
+    if (els[0]) (els[0].closest('button, a, li') || els[0]).click();
+  }, tab);
   await sleep(800);
-  // "POCHTA" yorlig'i
+  if (isPhone) {
+    const ph = page.locator('input[formcontrolname="phone"]').first();
+    await ph.click();
+    await ph.fill('');
+    // maska "+998 (00) 00-00-0000": oxirgi 9 ta raqam
+    await page.keyboard.type(digits.slice(-9), { delay: 50 });
+  } else {
+    const em = page.locator('input[formcontrolname="email"], input[type="email"], input:not([type=password]):not([type=hidden]):not([type=checkbox]):visible').first();
+    await em.click();
+    await em.fill('');
+    await page.keyboard.type(loginId, { delay: 30 });
+  }
+  const pw = page.locator('input[type="password"]').first();
+  await pw.click();
+  await pw.fill('');
+  await page.keyboard.type(password, { delay: 30 });
+  await sleep(500);
+  // "KIRISH" faollashishini kutish
+  await page.waitForFunction(() => {
+    const b = [...document.querySelectorAll('button[type=submit], button')]
+      .find((x) => /^\s*kirish\s*$/i.test(x.innerText || '') && x.offsetParent !== null);
+    return b && !b.disabled;
+  }, null, { timeout: 10_000 }).catch(() => {});
   await page.evaluate(() => {
-    const b = [...document.querySelectorAll('button, a, div')]
-      .find((x) => x.children.length < 3 && /^\s*pochta\s*$/i.test(x.innerText || ''));
-    if (b) b.click();
-  });
-  await sleep(600);
-  const emailInput = page.locator('input:not([type=password]):not([type=hidden]):not([type=checkbox]):visible').first();
-  await emailInput.fill(email);
-  await page.locator('input[type="password"]').first().fill(password);
-  await sleep(300);
-  await page.evaluate(() => {
-    const b = [...document.querySelectorAll('button')]
+    const b = [...document.querySelectorAll('button[type=submit], button')]
       .find((x) => /^\s*kirish\s*$/i.test(x.innerText || '') && x.offsetParent !== null);
     if (b) b.click();
   });
   try {
-    await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 25_000 });
+    await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 30_000 });
   } catch (e) {
     const msg = await page.evaluate(() => {
-      const el = [...document.querySelectorAll('.toast, .error, .invalid-feedback, [class*="error"], [class*="alert"]')]
-        .find((x) => x.offsetParent !== null && x.innerText.trim());
+      const el = [...document.querySelectorAll('.toast, .error, .invalid-feedback, [class*="error"], [class*="alert"], [class*="toast"]')]
+        .find((x) => x.offsetParent !== null && x.innerText.trim() && !/himoya qilish/i.test(x.innerText));
       return el ? el.innerText.trim() : '';
     }).catch(() => '');
-    throw new Error(`Saytga kirib bo'lmadi${msg ? `: ${msg}` : ' (pochta yoki parol noto\'g\'ri bo\'lishi mumkin)'}`);
+    const err = new Error(`Saytga kirib bo'lmadi${msg ? `: ${msg}` : ''}`);
+    try { err.screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (x) { /* */ }
+    throw err;
   }
   await sleep(1000);
 }
@@ -300,4 +326,4 @@ async function closeSession(session) {
   scraper.release();
 }
 
-module.exports = { fetchPassengers, startPurchase, confirmSms, closeSession };
+module.exports = { fetchPassengers, startPurchase, confirmSms, closeSession, _login: login };

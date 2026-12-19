@@ -42,7 +42,7 @@ async function show(ctx) {
 async function onLogin(ctx) {
   await ctx.answerCbQuery();
   setup.set(ctx.from.id, { step: 'email' });
-  return ctx.reply('📧 eticket.uzrailpass.uz saytiga kiradigan <b>elektron pochtangizni</b> yozing:', { parse_mode: 'HTML' });
+  return ctx.reply('📧 eticket.uzrailpass.uz saytiga kiradigan <b>elektron pochta</b> yoki <b>telefon raqamingizni</b> (+998…) yozing:', { parse_mode: 'HTML' });
 }
 
 async function onCard(ctx) {
@@ -84,7 +84,11 @@ async function onText(ctx, next) {
   const user = await User.upsertFromCtx(ctx.from);
 
   if (st.step === 'email') {
-    if (!/^\S+@\S+\.\S+$/.test(text)) return ctx.reply('Pochta manzili noto\'g\'ri. Qayta yozing:');
+    const isEmail = /^\S+@\S+\.\S+$/.test(text);
+    const phoneDigits = text.replace(/\D/g, '');
+    if (!isEmail && !(phoneDigits.length === 9 || (phoneDigits.length === 12 && phoneDigits.startsWith('998')))) {
+      return ctx.reply('Pochta yoki telefon raqam noto\'g\'ri. Masalan: example@gmail.com yoki +998901234567');
+    }
     st.email = text;
     st.step = 'password';
     return ctx.reply('🔑 Endi shu hisobning <b>parolini</b> yozing. Xabaringiz chatdan darhol o\'chiriladi, parol serverda shifrlangan holda saqlanadi.', { parse_mode: 'HTML' });
@@ -101,6 +105,8 @@ async function onText(ctx, next) {
       return show(ctx);
     } catch (e) {
       await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+      console.error('[login]', e.message);
+      if (e.screenshot) await ctx.replyWithPhoto({ source: e.screenshot }, { caption: 'Sayt shu holatda qoldi (parol ko\'rinmaydi)' }).catch(() => {});
       return ctx.reply(`❌ ${e.message}\n\nQayta urinish uchun «🤖 Avto-xarid» → «Sayt hisobini ulash».`);
     }
   }
