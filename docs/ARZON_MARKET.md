@@ -1,0 +1,104 @@
+# Arzon Market — loyiha xotirasi (Claude uchun)
+
+Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday maxfiy qiymat yozilmaydi** (kalit, token, parol, cookie, session, webhook k=).
+
+## Egasi va uslub
+- Sherzod — Sybozor CPA hamkori (hamkor ID 102732 «Ayolimning oqimi», 47911). Telefondan ishlaydi, o'zbek lotinida yozadi.
+- Javoblar QISQA bo'lsin; ishni o'zim (Claude) bajaraman, foydalanuvchiga qo'l mehnati qoldirmayman.
+- Commit xabarlarida model nomi yozilmaydi.
+
+## Qat'iy qoidalar (buzilmaydi)
+- Maxfiy qiymatlar hech qayerga yozilmaydi: faylga, commitga, chatga.
+- Bot PHP kodi GitHub repoga commit qilinmaydi (faqat serverda).
+- Panel paroli mantiqiga tegilmaydi. Serverdagi `messages/` va `logs/` ga hech qachon tegilmaydi.
+- Sybozor userbot — FAQAT O'QISH, Sybozor guruhiga yozilmaydi.
+- Boshqa loyihalarga (chipta2 va b.) so'ralmasa tegilmaydi; boshqa botlar to'xtatilmaydi.
+- Server boshqa bloklangan saytlarga proksi qilinmaydi; PO-token / bot-check aylanib o'tilmaydi.
+- Pul sarflaydigan yangi narsa (reklama yoqish, byudjet oshirish) — foydalanuvchi roziligi bilan.
+- Chatga yuborilgan kalit ishlatilmaydi — Environment → Сетевые секреты orqali saqlanadi.
+
+## Server (MyXvest)
+- Deploy API: `deploy.php`, `X-Deploy-Key: x` sarlavhasi (haqiqiy kalitni proksi qo'yadi — hech qachon yozilmaydi).
+  - O'rnatish: `-F action=install -F target=market -F note=… -F zip=@d.zip`
+  - O'qish: `--data-urlencode action=read --data-urlencode target=market --data-urlencode path=FILE` → JSON (b64/data).
+- Diagnostika: `market/claude_diag.php` (deploy_key.json hash tekshiruvi bilan). Ishdan keyin DOIM stub'ga qaytariladi: `<?php http_response_code(404);`
+- Targetlar: `market/` (Arzon Market bot @ArzonMarketim_bot + Mini App + sayt), `chipta2/` (ChiptaRadar — tegilmaydi).
+- Har daqiqalik `cron.php` → `tgt_cron()` (targetolog), avtopost, IG, Saytbot hisobot, CAPI.
+
+### Asosiy kutubxonalar (market/)
+- `tgt_lib` — Meta API (`tgt_meta`), `tgt_read/tgt_write` (tgt_data/*.json), `tgt_products()` = reklama reestri, `tgt_cfg()['usd_uzs']`.
+- `sy_lib` — Sybozor buyurtmalari (`sy_orders`), `sy_econ`, `sy_sid_of`, CRM CAPI (`sy_capi_tick` → «Sybozor CRM» dataset).
+- `ad_lib` — `ad_form($p,$n,'a')` lid forma yaratadi va xaritaga qo'shadi; `ad_build_new` — reestr yozuvi formati.
+- `be_lib` — zararsizlik (`be_rate` → delivery eff). Zararsiz CPL = komissiya × delivery / usd_uzs.
+- `act_lib` — Saytbot kunlik hisobot (Meta 💰 / Bepul 🆓 alohida).
+- `tgt_plus` — tavsiyalar (`tp_candidates`, reestrdagi sybozor_id lar o'tkazib yuboriladi).
+- `capi_lib` — **Sayt → Meta CAPI** (15.12 qo'shildi): buyurtmada server Lead (event_id brauzer bilan bir xil, sha256 telefon/ism, fbp/fbc, IP, UA); cron 15 daqiqada sayt lidlarini Sybozor buyurtmalari bilan bog'lab, «delivered» → Purchase. Log: `post_data/capi.log`.
+- `att_lib` — **Kuzatish (atributsiya)** (15.12): reklama ref'i (fbsayt…) bilan kelgan odamni telefon (oxirgi 9 raqam) bo'yicha 7 kun kuzatadi: asosiy / cross (boshqa mahsulot) / qaytgan buyurtmalar, ikki xil CPL (asosiy vs hammasi), Sybozor statuslari. Har kuni 00:xx da botga 7 kunlik hisobot. Xarita: `tgt_cfg('att_ads')`, standart `fbsayt → 6×7`. `post_data/att_people.json` (60 kun).
+- Data kanal kreativlari: `post_data/raw.json` → `st_get($y['tg'], $file)` (store_lib).
+- Musiqa: serverda `post_data/music/m1–m4.m4a`; Freesound API (CC0 filtri bilan) — kalit Environment'da saqlangan.
+
+### Targenix (yangi reklama yoqilganda — DOIM)
+- Yangi forma bilan reklama tayyorlanganda, yoqishdan OLDIN botga `ad_tgx_msg($fid,$key)` xabarini yuborish (botdagi bilan bir xil: forma nomi, mahsulot, oqim kodi `102732.2.<sybozor_id>.1.1`, «🔗 Targenix'ni ochish» va «✅ Targenix'ga uladim» tugmalari). Foydalanuvchi o'zi ulaydi.
+- Targenix formaga to'g'ridan-to'g'ri ulanadi (Facebook Lead Ads) — mahsulot webhook'i shart emas. Ulanmagan formali kampaniya yoqilmaydi (lidlar Sybozor'ga bormaydi).
+
+### Reestrga mahsulot qo'shish (yangi reklama yoqilganda)
+`$P['p'.$pid] = ['nomi','komissiya','delivery','campaign','sotuvda'=>true,'pid','adset','forms'=>[...],'ads'=>[...],'new'=>true,'aud','created','stream'=>'a']` + `be_rate` bilan delivery/del_info → `tgt_write('products',$P)`.
+
+## Meta
+- Reklama hisobi 1459228701242722; Page 1296090020256417; IG 17841434300629237.
+- Datasetlar: «Arzon Market Sayt» piksel 29578751258461540 (sayt); «Sybozor CRM» 4590633811216075; «CRM (Targenix)» 1630192338547843.
+- MCP: draft rejim → ads_activate_entity (publish_as_active). Video: create_upload_url → curl rupload → finalize → ready bo'lguncha kutish.
+- Lid formasi kampaniyalari: OUTCOME_LEADS, LEAD_GENERATION, ON_AD, UZ, Advantage+ auditoriya.
+
+## Faol testlar (15.12)
+| Mahsulot | Kampaniya | Byudjet | Qoida |
+|---|---|---|---|
+| Old oyna soyabon (lobovoy), sid 93, pid 1790000093 | 120258024669900012 | $3/kun | ~$5 dan keyin CPL > $0.25 → to'xtatish (bot BE $0.23) |
+| Chexol 6×10, sid 112, pid 1790000112 | 120258026598290012 | $5/kun | 3 kun ichida CPL > $0.25 → to'xtatish |
+| Aqlli inkubator, sid 86, pid 1790000086 (599k, kom. 80k) | 120258034779870012 (guruh 120258034847450012; reklamalar A 120258034921570012, B 120258034921560012; forma 960130250386988) | $5/kun | 3 kun; CPL > $0.40 → yomon videoni/testni to'xtatish (BE ≈ $0.39) |
+| 6×7 sayt sinovi (sayt formasi, piksel LEAD) | «Brezent 6x7 — SAYT sinovi» | — | CAPI qo'shildi 15.12; 1–2 haftada CPL ni forma bilan solishtirish |
+| 6×7 «narxli video v2 (alohida)» | 120257973719020012 | $10 | dizayn 1–4 qo'shilgan; «montaj v2 (forma)» o'chirilmasin (foydalanuvchi so'rovi) |
+| Shaffof yomg'ir brezent 3×5, sid 121, pid 1797404769 (199k, kom. 40k) | 120258050989340012 (guruh 120258050991310012; reklama 120258050999820012 — video tg153; 16.12 dan 2-reklama 120258060521800012 — Sybozor guruhi 45441-video, ikkala o'lcham narxi ekranda (eski 120258060163160012 to'xtatilgan); 19.12 dan 3-reklama 120258108982290012 — guruh 45475-video, narx tepada butun video + oxirida banner (kreativ 1154587474036562); forma 1199668872526244; ikkalasida bot belgisi) | $5/kun | 3 kun; CPL > $0.36 → to'xtatish (bot BE $0.356) |
+| Uzum karta referal (traffic, havola bosish, moliyaviy toifa) | 120258051558680012 (guruh 120258051562400012; 16.12 dan faol: 120258060163060012 (tg155) va 120258060163090012 (tg154) — o'z profil, strelkalar «yana 1» va «Uzum karta» havolasiga; to'xtatilgan: 120258051583870012, 120258059805970012, 120258059805960012) | $3/kun | ochilgan kartalarni Uzum botidan sanab, xarajatga bo'lish; 1 karta > $1.5 → to'xtatish |
+| Quyoshli tashqi kamera (WiFi), sid 123, pid 1797584770 (369k, kom. 40k) | 120258106859920012 (guruh 120258106860050012; reklama 120258106860320012 — Sybozor guruhi 45474-video + doimiy narx; forma 1534160825484624) — 19.12 yoqildi (webhook'lar ulangan) | $5/kun | 3 kun; CPL > $0.41 → to'xtatish (bot BE $0.413) |
+| Chexol 3×5 v6 (chizma + real, 16.12) | «Chexol» 120256435677820012, guruh 120256435677830012; reklama 120258049786460012, video 2682593035538800, forma 3914956861979965 | kampaniya byudjeti | eski «26.11 12:30» (CPL $0.33, BE ~$0.34) bilan solishtirish; 3–4 kunda yaxshirog'i qoladi |
+
+## Rejalashtirilgan tekshiruvlar
+- 16.12 — avto zaryadlovchi tekshiruvi (BE $0.43, bot hisobi).
+- 19.12 — sayt formasi vs Meta formasi solishtirish.
+
+## Javob kutilayotgan savollar
+- 17.12 da ikkita 6×7 kampaniyani birlashtirish.
+- 5×8 (sotuvda yo'q) ni sayt/Mini App'dan yashirish.
+- Ko'rpacha 399k kampaniyasini (120257652369840012, PAUSED) yoqish.
+
+## AI sotuvchi personaj (reja, yangi sessiyada)
+- Bosh sahifada (buyurtmadan keyingi redirect bilan ham) paydo bo'ladigan «Malika»: rasm almashtirish animatsiyasi (nafas, ko'z yumish, audio bo'yicha og'iz, pozalar), Gemini chat, mahsulot slaydlari, A/B (ref=ai).
+- Ovoz: serverda edge-tts ishlamaydi (Python 3.6) → salomlashuv va mahsulot pitchlari oldindan ovozlanadi; dinamik javoblar matn.
+- Personaj rasmlari data kanalda tg135–tg149 (15.12 yuklangan).
+
+## Video uslubi
+- Suzuvchi belgi: Telegram ko'k doira + «@ArzonMarketim_bot» (oq/qora chiziq yoki och fonda to'q yozuv), ekran bo'ylab sin-harakat. Yashil logo EMAS.
+- Ovoz: edge-tts uz-UZ-SardorNeural; orqa musiqa ovoz paytida pasayadi (sidechain), loudnorm -14 LUFS.
+- Faqat CC0 musiqa (reklama uchun).
+- Doimiy narx yozuvi (tepada qizil «599 000 so'm») + oxirida qizil narx banneri; aytilayotgan gaplar yozuv bo'lib chiqadi.
+- Buyurtma CTA ovozi kerak bo'lsa: saytdagi mahsulot videolaridan olish. Ovoz jinsini F0 bilan emas, QULOQ/ishonchli usul bilan tekshirish — 15.12 da 6×7 videosidagi (ed/in/a.mp4) ovoz «ayol» deb olingan, aslida ERKAK chiqdi. Keyingi safar ayol ovozi talab qilinsa, aniq tasdiqlash kerak.
+
+## Sessiyalardan foydalanish
+- Har yirik ish uchun yangi sessiya; boshida «docs/ARZON_MARKET.md ni o'qi» deyiladi.
+- Ish tugagach shu fayl yangilanadi (yangi ID'lar, qoidalar, natijalar).
+
+## Saytda bir raqamdan bir necha mahsulot
+- webhook.php har mahsulotni o'z Sybozor webhook'iga alohida yuboradi (ism + to'liq telefon). 25.11–15.12: 17 ta ko'p mahsulotli tashrif, 2-3-mahsulotlarning 17/24 tasi komissiyali tushgan, 2 tasi «Amount 0» (o'xshash mahsulot: chexol 5×8→6×10, ko'rpacha 1→2 kishilik — Sybozor takror deb hisoblaydi), 5 tasi kanalda topilmadi.
+
+## Reja: Instagram aktuallari (Chrome kengaytmasi orqali, keyinroq)
+- Har kategoriya uchun bitta aktual, nomi saytdagi kategoriya bilan bir xil: Avto tovarlar (15), Elektronika va gadjetlar (7), Oshxona anjomlari (7), Uy-ro'zg'or (8), Hovli va dam olish (14), Asboblar (11), Yoritish (3), Salomatlik va massaj (3), Kiyim va aksessuarlar (3), Bolalar uchun (1), Oziq-ovqat (1) — 16.12 holatiga 77 ta sotuvdagi mahsulot.
+- Ichida: har mahsulot uchun 1 istoriya — rasm + narx + mahsulot sahifasiga havola stikeri (havola stikeri API'da yo'q → Chrome kengaytmasi / qo'lda).
+- Alohida aktual: «Uzum karta» (https://b.2u.uz/ref?c=50&a=Vvsv9b87RR).
+- Biz tayyorlaydiganlar: istoriya kadrlari (1080×1920) va bir xil uslubdagi muqovalar.
+- Uzum reklamalari: Instagram izohlari API orqali o'chirildi (16.12, uchala reklama); Facebook izohlarini API orqali o'chirib bo'lmaydi.
+
+## 17.12 yangilanishlar
+- Elektr ko'rpacha: Sybozor guruhidagi yangi kreativga (17.12) ikkala narx (1 kishilik 150×70 — 199 000; 2 kishilik 180×150 — 399 000) butun video davomida yozildi. Kampaniya «Elektr Ko'rpacha - ayol» (120257337677130012), ad set 120257337678320012 ga yangi reklama 120258072710210012 qo'shildi (forma 1129692386111846). IG izohlari reklama tasdiqlangach o'chiriladi.
+- Yordamchi (Mini App AI): Gemini band bo'lsa keyingi modelga o'tadi — flash-lite-latest → 3.5-flash-lite → 3.1-flash-lite → flash-latest (ai_lib, ig_lib, malika_lib).
+- ChiptaRadar: temir yo'l sayti yangi anti-bot tekshiruvi (RISK_FLOW_REQUIRED) qo'ydi; aylanib o'tilmaydi. Bot 30 daqiqa kutib qayta urinadi, foydalanuvchiga tushunarli matn ko'rsatadi, KZ yo'nalishlari ishlayveradi.
