@@ -15,6 +15,8 @@ module.exports = function registerBotRoutes(bot) {
   bot.hears(a.BTN_AUTO, a.show);
   bot.command('avto', a.show);
   bot.action('ab_login', a.onLogin);
+  bot.action('ab_login_tg', a.onLoginTg);
+  bot.action('ab_login_pw', a.onLoginPw);
   bot.action('ab_card', a.onCard);
   bot.action('ab_pass', a.onPassengers);
   bot.action('ab_del', a.onDelete);

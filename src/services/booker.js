@@ -85,12 +85,81 @@ async function login(page, loginId, password) {
   await sleep(1000);
 }
 
+/**
+ * Telegram orqali kirish: saytdagi "Telegram bilan kirish" tugmasi → oauth.telegram.org oynasi
+ * → telefon raqam → foydalanuvchi Telegram ilovasida so'rovni O'ZI tasdiqlaydi.
+ */
+async function telegramLogin(page, phone, notify) {
+  const apiLog = [];
+  const onResp = async (r) => {
+    const u = r.url();
+    if (!/\/api\//.test(u) || /handbook|line-runner|time$/.test(u)) return;
+    let body = '';
+    if (r.status() >= 400) { try { body = (await r.text()).slice(0, 160); } catch (e) { /* */ } }
+    apiLog.push(`${r.request().method()} ${u.replace(/^https?:\/\/[^/]+/, '')} → ${r.status()}${body ? ` ${body}` : ''}`);
+  };
+  page.on('response', onResp);
+  const fail = async (msg) => {
+    page.off('response', onResp);
+    const err = new Error(msg);
+    err.apiLog = apiLog.slice(-8).join('\n');
+    try { err.screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (x) { /* */ }
+    console.error('[tg-login]', msg, err.apiLog);
+    return err;
+  };
+
+  await page.goto(`${BASE}/uz/auth/login`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+  const frameEl = page.locator('iframe[src*="oauth.telegram.org"]').first();
+  await frameEl.waitFor({ state: 'attached', timeout: 30_000 });
+  await sleep(1500);
+  const frame = page.frameLocator('iframe[src*="oauth.telegram.org"]');
+  const popupPromise = page.context().waitForEvent('page', { timeout: 20_000 });
+  await frame.locator('button, a, .tgme_widget_login_button').first().click({ timeout: 15_000 });
+  let popup;
+  try { popup = await popupPromise; } catch (e) { throw await fail('Telegram kirish oynasi ochilmadi'); }
+  await popup.waitForLoadState('domcontentloaded').catch(() => {});
+  await sleep(1500);
+
+  const digits = String(phone).replace(/\D/g, '');
+  const phoneInput = popup.locator('#login-phone');
+  if (await phoneInput.isVisible().catch(() => false)) {
+    const code = popup.locator('#login-phone-code');
+    if (await code.isVisible().catch(() => false)) {
+      await code.fill('');
+      await code.type(`+${digits.slice(0, digits.length - 9) || '998'}`);
+    }
+    await phoneInput.fill('');
+    await phoneInput.type(digits.slice(-9), { delay: 40 });
+    await popup.locator('button[type=submit], .button-item, #login-form button').first().click().catch(() => {});
+  }
+  if (notify) await notify();
+
+  // Foydalanuvchi Telegramda tasdiqlashini kutamiz (2 daqiqagacha)
+  const until = Date.now() + 120_000;
+  while (Date.now() < until && !popup.isClosed()) {
+    const acceptBtn = popup.locator('button, a').filter({ hasText: /^(accept|qabul|принять|kirish|log in)$/i }).first();
+    if (await acceptBtn.isVisible().catch(() => false)) await acceptBtn.click().catch(() => {});
+    if (!/\/auth\/login/.test(page.url())) break;
+    await sleep(2000);
+  }
+  const ok = await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 20_000 }).then(() => true).catch(() => false);
+  if (!popup.isClosed()) await popup.close().catch(() => {});
+  if (!ok) throw await fail(Date.now() >= until ? 'Telegramda tasdiqlash 2 daqiqa ichida kelmadi' : 'Telegram orqali saytga kirib bo\'lmadi');
+  page.off('response', onResp);
+  await sleep(1000);
+}
+
+async function doLogin(page, auth, notify) {
+  if (auth.tgPhone) return telegramLogin(page, auth.tgPhone, notify);
+  return login(page, auth.email, auth.password);
+}
+
 /** Saqlangan yo'lovchilar ("Mening sayohatdagi hamrohlarim") ro'yxati */
-async function fetchPassengers(email, password) {
+async function fetchPassengers(auth, notify) {
   return scraper.runExclusive(async () => {
     const page = await scraper.newPage();
     try {
-      await login(page, email, password);
+      await doLogin(page, auth, notify);
       await page.goto(`${BASE}/uz/cabinet/passengers`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
       await page.locator('table tbody tr').first().waitFor({ state: 'attached', timeout: 20_000 }).catch(() => {});
       await sleep(800);
@@ -194,12 +263,12 @@ async function choosePassenger(page, index, fio) {
  * 1-bosqich: kirish → bron → to'lov sahifasi → karta → "To'lash" → SMS kutish.
  * Natija: { page, orderId, expiresAt, summary } — SMS kodi confirmSms() ga beriladi.
  */
-async function startPurchase({ email, password, card, expiry, watch, train, className, passengers }) {
+async function startPurchase({ auth, notify, card, expiry, watch, train, className, passengers }) {
   return scraper.runExclusive(async () => {
     const page = await scraper.newPage();
     scraper.hold();
     try {
-      await login(page, email, password);
+      await doLogin(page, auth, notify);
       await scraper.searchOnPage(page, watch.fromCity, watch.toCity, watch.date);
 
       // Poyezdni tanlash

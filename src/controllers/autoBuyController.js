@@ -12,10 +12,10 @@ const setup = new Map();
 
 function menuKeyboard(acc) {
   const rows = [
-    [Markup.button.callback(acc && acc.email ? '🔐 Hisobni qayta ulash' : '🔐 Sayt hisobini ulash', 'ab_login')],
+    [Markup.button.callback(acc && (acc.email || acc.tgPhoneEnc) ? '🔐 Hisobni qayta ulash' : '🔐 Sayt hisobini ulash', 'ab_login')],
     [Markup.button.callback(acc && acc.cardEnc ? '💳 Kartani almashtirish' : '💳 Kartani ulash', 'ab_card')],
   ];
-  if (acc && acc.email) rows.push([Markup.button.callback('👥 Yo\'lovchilar ro\'yxatini yangilash', 'ab_pass')]);
+  if (acc && (acc.email || acc.tgPhoneEnc)) rows.push([Markup.button.callback('👥 Yo\'lovchilar ro\'yxatini yangilash', 'ab_pass')]);
   if (acc) rows.push([Markup.button.callback('🗑 Ma\'lumotlarni o\'chirish', 'ab_del')]);
   return Markup.inlineKeyboard(rows);
 }
@@ -24,7 +24,7 @@ function statusText(acc) {
   const p = acc && Array.isArray(acc.passengers) ? acc.passengers : [];
   return '<b>🤖 Avtomatik xarid</b>\n\n'
     + 'Joy chiqishi bilan bot sizning eticket.uzrailpass.uz hisobingizdan bron qiladi, kartangiz bilan to\'lovni boshlaydi va SMS-kodni sizdan so\'raydi. Kodni yubormaguningizcha pul yechilmaydi.\n\n'
-    + `🔐 Hisob: ${acc && acc.email ? `✅ ${esc(acc.email)}` : '❌ ulanmagan'}\n`
+    + `🔐 Hisob: ${acc && acc.email ? `✅ ${esc(acc.email)}` : (acc && acc.tgPhoneEnc ? '✅ Telegram orqali' : '❌ ulanmagan')}\n`
     + `💳 Karta: ${acc && acc.cardMask ? `✅ ${esc(acc.cardMask)}` : '❌ ulanmagan'}\n`
     + `👥 Saqlangan yo'lovchilar: ${p.length ? `${p.length} ta` : '—'}\n\n`
     + (Account.ready(acc)
@@ -33,6 +33,8 @@ function statusText(acc) {
 }
 
 const ENABLED = process.env.AUTOBUY_ENABLED === '1';
+
+const tgNotify = (ctx) => () => ctx.reply('📲 Telegram\'ingizga saytga kirish so\'rovi yuborildi. Telegram xizmat xabarlarida «Confirm / Tasdiqlash» tugmasini bosing (2 daqiqa ichida).').catch(() => {});
 
 async function show(ctx) {
   if (!ENABLED) {
@@ -52,6 +54,20 @@ async function show(ctx) {
 
 async function onLogin(ctx) {
   await ctx.answerCbQuery();
+  return ctx.reply('Saytga qanday kirilsin?', Markup.inlineKeyboard([
+    [Markup.button.callback('✈️ Telegram orqali (tavsiya)', 'ab_login_tg')],
+    [Markup.button.callback('📧 Pochta va parol', 'ab_login_pw')],
+  ]));
+}
+
+async function onLoginTg(ctx) {
+  await ctx.answerCbQuery();
+  setup.set(ctx.from.id, { step: 'tgphone' });
+  return ctx.reply('📱 Telegram hisobingiz ulangan <b>telefon raqamini</b> yozing (masalan +998901234567).\n\nBot saytga kirmoqchi bo\'lganda Telegram\'ingizga tasdiqlash so\'rovi keladi — uni o\'zingiz bosasiz.', { parse_mode: 'HTML' });
+}
+
+async function onLoginPw(ctx) {
+  await ctx.answerCbQuery();
   setup.set(ctx.from.id, { step: 'email' });
   return ctx.reply('📧 eticket.uzrailpass.uz saytiga kiradigan <b>elektron pochta</b> yoki <b>telefon raqamingizni</b> (+998…) yozing:', { parse_mode: 'HTML' });
 }
@@ -67,10 +83,10 @@ async function onPassengers(ctx) {
   const user = await User.upsertFromCtx(ctx.from);
   const acc = await Account.get(user.id);
   const sec = Account.secrets(acc);
-  if (!sec || !sec.password) return ctx.reply('Avval hisobni ulang.');
+  if (!sec || !(sec.password || sec.tgPhone)) return ctx.reply('Avval hisobni ulang.');
   const wait = await ctx.reply('⏳ Saytdan yo\'lovchilar ro\'yxatini olyapman…');
   try {
-    const list = await booker.fetchPassengers(sec.email, sec.password);
+    const list = await booker.fetchPassengers(sec, tgNotify(ctx));
     await Account.setPassengers(user.id, list);
     await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
     return ctx.reply(`✅ ${list.length} ta saqlangan yo'lovchi:\n${list.map((p) => `• ${esc(p.fio)}`).join('\n')}`, { parse_mode: 'HTML' });
@@ -94,6 +110,24 @@ async function onText(ctx, next) {
   const text = (ctx.message.text || '').trim();
   const user = await User.upsertFromCtx(ctx.from);
 
+  if (st.step === 'tgphone') {
+    const d = text.replace(/\D/g, '');
+    if (!(d.length === 12 && d.startsWith('998')) && d.length !== 9) return ctx.reply('Raqam noto\'g\'ri. Masalan: +998901234567');
+    const phone = d.length === 9 ? `998${d}` : d;
+    setup.delete(ctx.from.id);
+    const wait = await ctx.reply('⏳ Saytdagi «Telegram bilan kirish» ni ochyapman…');
+    try {
+      const list = await booker.fetchPassengers({ tgPhone: phone }, tgNotify(ctx));
+      await Account.setTelegramLogin(user.id, phone, list);
+      await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+      await ctx.reply(`✅ Telegram orqali saytga kirildi!\n\n👥 Saqlangan yo'lovchilar (${list.length}):\n${list.map((p) => `• ${esc(p.fio)}`).join('\n') || '—'}`, { parse_mode: 'HTML' });
+      return show(ctx);
+    } catch (e) {
+      await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+      if (e.screenshot) await ctx.replyWithPhoto({ source: e.screenshot }, { caption: 'Sayt shu holatda qoldi' }).catch(() => {});
+      return ctx.reply(`❌ ${e.message}${e.apiLog ? `\n\n🔎 Sayt javoblari:\n${e.apiLog}` : ''}`);
+    }
+  }
   if (st.step === 'email') {
     const isEmail = /^\S+@\S+\.\S+$/.test(text);
     const phoneDigits = text.replace(/\D/g, '');
@@ -143,4 +177,4 @@ async function onText(ctx, next) {
   return next();
 }
 
-module.exports = { ENABLED, BTN_AUTO, show, onLogin, onCard, onPassengers, onDelete, onText };
+module.exports = { ENABLED, BTN_AUTO, show, onLogin, onLoginTg, onLoginPw, onCard, onPassengers, onDelete, onText };

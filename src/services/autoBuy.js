@@ -70,8 +70,8 @@ async function maybeBuy(bot, watch, matched) {
   let session;
   try {
     session = await booker.startPurchase({
-      email: sec.email,
-      password: sec.password,
+      auth: sec,
+      notify: sec.tgPhone ? () => bot.telegram.sendMessage(tgId, '📲 Saytga kirish uchun Telegram\'ingizga so\'rov yuborildi — «Confirm / Tasdiqlash» ni bosing (2 daqiqa).').catch(() => {}) : null,
       card: sec.card,
       expiry: sec.expiry,
       watch,

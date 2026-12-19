@@ -13,6 +13,10 @@ async function setLogin(userId, email, password, passengers) {
   return upsert(userId, { email, passwordEnc: encrypt(password), passengers });
 }
 
+async function setTelegramLogin(userId, phone, passengers) {
+  return upsert(userId, { tgPhoneEnc: encrypt(phone), email: null, passwordEnc: null, passengers });
+}
+
 async function setCard(userId, number, expiry) {
   const mask = `${number.slice(0, 4)} **** **** ${number.slice(-4)}`;
   return upsert(userId, { cardEnc: encrypt(`${number}|${expiry}`), cardMask: mask });
@@ -30,10 +34,16 @@ function remove(userId) {
 function secrets(acc) {
   if (!acc) return null;
   const [card, expiry] = (decrypt(acc.cardEnc) || '|').split('|');
-  return { email: acc.email, password: decrypt(acc.passwordEnc), card, expiry };
+  return {
+    email: acc.email,
+    password: decrypt(acc.passwordEnc),
+    tgPhone: decrypt(acc.tgPhoneEnc),
+    card,
+    expiry,
+  };
 }
 
-const ready = (acc) => !!(acc && acc.email && acc.passwordEnc && acc.cardEnc
+const ready = (acc) => !!(acc && ((acc.email && acc.passwordEnc) || acc.tgPhoneEnc) && acc.cardEnc
   && Array.isArray(acc.passengers) && acc.passengers.length);
 
-module.exports = { get, setLogin, setCard, setPassengers, remove, secrets, ready };
+module.exports = { get, setLogin, setTelegramLogin, setCard, setPassengers, remove, secrets, ready };
