@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: poyezd-kuzatuv-bot
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: poyezd-kuzatuv-bot
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: poyezd-bot-db
+          property: connectionString
+      - key: CHECK_INTERVAL_MIN
+        value: "3"
+
+databases:
+  - name: poyezd-bot-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    databaseName: poyezd_bot_db
+    user: poyezd_bot_db_user
