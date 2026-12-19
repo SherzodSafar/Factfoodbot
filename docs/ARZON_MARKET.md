@@ -37,6 +37,10 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - Data kanal kreativlari: `post_data/raw.json` → `st_get($y['tg'], $file)` (store_lib).
 - Musiqa: serverda `post_data/music/m1–m4.m4a`; Freesound API (CC0 filtri bilan) — kalit Environment'da saqlangan.
 
+### Targenix (yangi reklama yoqilganda — DOIM)
+- Yangi forma bilan reklama tayyorlanganda, yoqishdan OLDIN botga `ad_tgx_msg($fid,$key)` xabarini yuborish (botdagi bilan bir xil: forma nomi, mahsulot, oqim kodi `102732.2.<sybozor_id>.1.1`, «🔗 Targenix'ni ochish» va «✅ Targenix'ga uladim» tugmalari). Foydalanuvchi o'zi ulaydi.
+- Targenix formaga to'g'ridan-to'g'ri ulanadi (Facebook Lead Ads) — mahsulot webhook'i shart emas. Ulanmagan formali kampaniya yoqilmaydi (lidlar Sybozor'ga bormaydi).
+
 ### Reestrga mahsulot qo'shish (yangi reklama yoqilganda)
 `$P['p'.$pid] = ['nomi','komissiya','delivery','campaign','sotuvda'=>true,'pid','adset','forms'=>[...],'ads'=>[...],'new'=>true,'aud','created','stream'=>'a']` + `be_rate` bilan delivery/del_info → `tgt_write('products',$P)`.
 
@@ -56,6 +60,7 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 | 6×7 «narxli video v2 (alohida)» | 120257973719020012 | $10 | dizayn 1–4 qo'shilgan; «montaj v2 (forma)» o'chirilmasin (foydalanuvchi so'rovi) |
 | Shaffof yomg'ir brezent 3×5, sid 121, pid 1797404769 (199k, kom. 40k) | 120258050989340012 (guruh 120258050991310012; reklama 120258050999820012 — video tg153; 16.12 dan 2-reklama 120258060521800012 — Sybozor guruhi 45441-video, ikkala o'lcham narxi ekranda (eski 120258060163160012 to'xtatilgan); forma 1199668872526244; ikkalasida bot belgisi) | $5/kun | 3 kun; CPL > $0.36 → to'xtatish (bot BE $0.356) |
 | Uzum karta referal (traffic, havola bosish, moliyaviy toifa) | 120258051558680012 (guruh 120258051562400012; 16.12 dan faol: 120258060163060012 (tg155) va 120258060163090012 (tg154) — o'z profil, strelkalar «yana 1» va «Uzum karta» havolasiga; to'xtatilgan: 120258051583870012, 120258059805970012, 120258059805960012) | $3/kun | ochilgan kartalarni Uzum botidan sanab, xarajatga bo'lish; 1 karta > $1.5 → to'xtatish |
+| Quyoshli tashqi kamera (WiFi), sid 123, pid 1797584770 (369k, kom. 40k) | 120258106859920012 (guruh 120258106860050012; reklama 120258106860320012 — Sybozor guruhi 45474-video + doimiy narx; forma 1534160825484624) — 19.12 QORALAMA, Targenix ulangach yoqiladi | $5/kun | 3 kun; CPL > $0.41 → to'xtatish (bot BE $0.413) |
 | Chexol 3×5 v6 (chizma + real, 16.12) | «Chexol» 120256435677820012, guruh 120256435677830012; reklama 120258049786460012, video 2682593035538800, forma 3914956861979965 | kampaniya byudjeti | eski «26.11 12:30» (CPL $0.33, BE ~$0.34) bilan solishtirish; 3–4 kunda yaxshirog'i qoladi |
 
 ## Rejalashtirilgan tekshiruvlar
