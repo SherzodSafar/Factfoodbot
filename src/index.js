@@ -36,6 +36,23 @@ async function main() {
   ]);
 
   monitor.start(bot);
+
+  // Ishga tushganda bir marta sinov qidiruvi — saytdan o'qish ishlayotganini logda ko'rsatadi
+  const me = await bot.telegram.getMe().catch(() => null);
+  if (me) console.log(`Bot: @${me.username}`);
+  setTimeout(async () => {
+    const { addDays, todayStr } = require('./utils/date');
+    const d = addDays(todayStr(), 3);
+    const t0 = Date.now();
+    const r = await scraper.searchTrains('Toshkent', 'Samarqand', d);
+    if (r.ok) {
+      const free = r.trains.filter((t) => !t.soldOut).length;
+      console.log(`[self-test] OK ${d}: ${r.trains.length} ta poyezd, ${free} tasida joy bor (${Math.round((Date.now() - t0) / 1000)}s)`);
+      if (r.trains[0]) console.log('[self-test] namuna:', JSON.stringify(r.trains.find((t) => !t.soldOut) || r.trains[0]));
+    } else {
+      console.log(`[self-test] XATO: ${r.error}`);
+    }
+  }, 5_000);
   await bot.launch({ dropPendingUpdates: true }, () => console.log('🤖 Bot ishga tushdi'));
 }
 
