@@ -33,7 +33,7 @@ async function main() {
     { command: 'yangi', description: 'Yangi kuzatuv qo\'shish' },
     { command: 'royxat', description: 'Mening kuzatuvlarim' },
     { command: 'help', description: 'Yordam' },
-  ]);
+  ]).catch((e) => console.error('setMyCommands xato:', e.message));
 
   monitor.start(bot);
 
@@ -58,7 +58,18 @@ async function main() {
       }
     }
   }, 20_000);
-  await bot.launch({ dropPendingUpdates: true }, () => console.log('🤖 Bot ishga tushdi'));
+  // Telegram vaqtincha javob bermasa — qayta urinib ko'ramiz, bot o'chib qolmaydi
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await bot.launch({ dropPendingUpdates: true }, () => console.log('🤖 Bot ishga tushdi'));
+      break;
+    } catch (e) {
+      console.error(`bot.launch xato (${attempt}): ${e.message}`);
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((r) => setTimeout(r, Math.min(60_000, 5_000 * attempt)));
+    }
+  }
 }
 
 async function shutdown(signal) {

@@ -25,7 +25,8 @@ model Watch {
   toCity         String
   date           String // YYYY-MM-DD
   trainType      String    @default("ANY") // ANY yoki "Afrosiyob", "Sharq" ...
-  carClass       String    @default("ANY") // ANY yoki "Plaskartli", "Kupe" ...
+  carClass       String    @default("ANY") // ANY yoki vergul bilan: "Plaskartli,Kupe"
+  passengers     Int       @default(1) // nechta chipta kerak
   active         Boolean   @default(true)
   lastSignature  String? // oxirgi topilgan bo'sh joylar "izi"
   lastCheckedAt  DateTime?

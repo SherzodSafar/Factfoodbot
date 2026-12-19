@@ -6,14 +6,18 @@ const { norm } = require('./railwayScraper');
  */
 function matchTrains(watch, trains) {
   const wantType = watch.trainType && watch.trainType !== 'ANY' ? norm(watch.trainType) : null;
-  const wantClass = watch.carClass && watch.carClass !== 'ANY' ? norm(watch.carClass) : null;
+  const wantClasses = watch.carClass && watch.carClass !== 'ANY'
+    ? watch.carClass.split(',').map(norm).filter(Boolean)
+    : null;
+  const need = Math.max(1, Number(watch.passengers) || 1);
 
   return trains
     .filter((t) => !t.soldOut && t.classes.length)
     .filter((t) => !wantType || norm(t.brand).includes(wantType))
     .map((t) => ({
       ...t,
-      classes: t.classes.filter((c) => c.seats > 0 && (!wantClass || norm(c.name).includes(wantClass))),
+      classes: t.classes.filter((c) => c.seats >= need
+        && (!wantClasses || wantClasses.some((w) => norm(c.name).includes(w)))),
     }))
     .filter((t) => t.classes.length);
 }

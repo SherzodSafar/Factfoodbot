@@ -5,9 +5,11 @@ const money = (n) => (n ? `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so
 
 function watchTitle(w) {
   const type = w.trainType === 'ANY' ? 'Har qanday poyezd' : w.trainType;
-  const cls = w.carClass === 'ANY' ? 'har qanday vagon' : w.carClass;
+  const cls = !w.carClass || w.carClass === 'ANY' ? 'har qanday vagon' : w.carClass.split(',').join(', ');
+  const n = Number(w.passengers) || 1;
   return `🚆 <b>${esc(w.fromCity)} → ${esc(w.toCity)}</b>, ${human(w.date)}\n`
-    + `🔎 ${esc(type)}, ${esc(cls)}`;
+    + `🔎 ${esc(type)}, ${esc(cls)}\n`
+    + `🎫 ${n} ta chipta`;
 }
 
 function trainsBlock(matched, limit = 8) {

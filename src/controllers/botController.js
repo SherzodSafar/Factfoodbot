@@ -203,17 +203,61 @@ async function onTrainType(ctx) {
   dr.trainType = ctx.match[1] === 'A' ? 'ANY' : config.TRAIN_TYPES[Number(ctx.match[1])];
   dr.step = 'class';
   await ctx.answerCbQuery();
-  return safeEdit(
-    ctx,
-    `🚆 <b>${esc(dr.fromCity)} → ${esc(dr.toCity)}</b>, ${human(dr.date)}\n🚄 ${dr.trainType === 'ANY' ? 'Har qanday poyezd' : esc(dr.trainType)}\n\n💺 Qaysi <b>vagon turi</b>?`,
-    optionKeyboard('cc', config.CAR_CLASSES, '✅ Har qanday vagon'),
-  );
+  dr.classes = [];
+  return safeEdit(ctx, classText(dr), classKeyboard(dr.classes));
+}
+
+function classKeyboard(selected) {
+  const rows = [];
+  for (let i = 0; i < config.CAR_CLASSES.length; i += 2) {
+    rows.push(config.CAR_CLASSES.slice(i, i + 2).map((t, j) => Markup.button.callback(
+      `${selected.includes(t) ? '✅' : '▫️'} ${t}`,
+      `cc:${i + j}`,
+    )));
+  }
+  rows.push([Markup.button.callback('🔄 Har qanday vagon', 'cc:A')]);
+  rows.push([Markup.button.callback(selected.length ? `➡️ Davom etish (${selected.length} ta tanlandi)` : '➡️ Davom etish (har qanday)', 'ccdone')]);
+  rows.push([Markup.button.callback('❌ Bekor qilish', 'cancel')]);
+  return Markup.inlineKeyboard(rows);
+}
+
+function classText(dr) {
+  return `🚆 <b>${esc(dr.fromCity)} → ${esc(dr.toCity)}</b>, ${human(dr.date)}\n`
+    + `🚄 ${dr.trainType === 'ANY' ? 'Har qanday poyezd' : esc(dr.trainType)}\n\n`
+    + '💺 Qaysi <b>vagon turlari</b>? Bir nechtasini belgilashingiz mumkin, keyin «Davom etish» ni bosing.';
 }
 
 async function onCarClass(ctx) {
   const dr = getDraft(ctx);
   if (!dr || !dr.trainType) return ctx.answerCbQuery('Qaytadan boshlang');
-  dr.carClass = ctx.match[1] === 'A' ? 'ANY' : config.CAR_CLASSES[Number(ctx.match[1])];
+  dr.classes = dr.classes || [];
+  if (ctx.match[1] === 'A') {
+    dr.classes = [];
+  } else {
+    const name = config.CAR_CLASSES[Number(ctx.match[1])];
+    dr.classes = dr.classes.includes(name) ? dr.classes.filter((x) => x !== name) : [...dr.classes, name];
+  }
+  await ctx.answerCbQuery();
+  return safeEdit(ctx, classText(dr), classKeyboard(dr.classes));
+}
+
+async function onClassesDone(ctx) {
+  const dr = getDraft(ctx);
+  if (!dr || !dr.trainType) return ctx.answerCbQuery('Qaytadan boshlang');
+  dr.carClass = dr.classes && dr.classes.length ? dr.classes.join(',') : 'ANY';
+  dr.step = 'passengers';
+  await ctx.answerCbQuery();
+  const nums = [1, 2, 3, 4, 5, 6].map((n) => Markup.button.callback(String(n), `pc:${n}`));
+  return safeEdit(ctx, '🎫 Nechta <b>chipta</b> kerak? (bir vagon turida shuncha bo\'sh joy bo\'lsa xabar beraman)', Markup.inlineKeyboard([
+    nums.slice(0, 3), nums.slice(3),
+    [Markup.button.callback('❌ Bekor qilish', 'cancel')],
+  ]));
+}
+
+async function onPassengers(ctx) {
+  const dr = getDraft(ctx);
+  if (!dr || !dr.carClass) return ctx.answerCbQuery('Qaytadan boshlang');
+  dr.passengers = Number(ctx.match[1]);
   dr.step = 'confirm';
   await ctx.answerCbQuery();
   return safeEdit(ctx, `Tekshiring:\n\n${watchTitle(dr)}\n\nKuzatuvni boshlaymizmi?`, Markup.inlineKeyboard([
@@ -224,7 +268,7 @@ async function onCarClass(ctx) {
 
 async function onConfirm(ctx) {
   const dr = getDraft(ctx);
-  if (!dr || !dr.carClass) return ctx.answerCbQuery('Qaytadan boshlang');
+  if (!dr || !dr.passengers) return ctx.answerCbQuery('Qaytadan boshlang');
   drafts.delete(ctx.from.id);
   await ctx.answerCbQuery('Saqlandi');
 
@@ -238,6 +282,7 @@ async function onConfirm(ctx) {
     date: dr.date,
     trainType: dr.trainType,
     carClass: dr.carClass,
+    passengers: dr.passengers,
   });
   await safeEdit(ctx, `✅ Kuzatuv #${watch.id} saqlandi!\n\n${watchTitle(watch)}\n\n⏳ Hozirgi holatni tekshiryapman…`);
 
@@ -298,6 +343,6 @@ async function onCheckNow(ctx) {
 module.exports = {
   BTN_NEW, BTN_LIST, BTN_HELP,
   start, help, newWatch, listWatches, stats,
-  onFrom, onTo, onDate, onDateManual, onText, onTrainType, onCarClass, onConfirm, onCancel,
+  onFrom, onTo, onDate, onDateManual, onText, onTrainType, onCarClass, onClassesDone, onPassengers, onConfirm, onCancel,
   onDelete, onCheckNow,
 };

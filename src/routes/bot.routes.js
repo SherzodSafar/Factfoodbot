@@ -17,6 +17,8 @@ module.exports = function registerBotRoutes(bot) {
   bot.action('dm', c.onDateManual);
   bot.action(/^tt:(A|\d+)$/, c.onTrainType);
   bot.action(/^cc:(A|\d+)$/, c.onCarClass);
+  bot.action('ccdone', c.onClassesDone);
+  bot.action(/^pc:([1-6])$/, c.onPassengers);
   bot.action('ok', c.onConfirm);
   bot.action('cancel', c.onCancel);
   bot.action(/^del:(\d+)$/, c.onDelete);
