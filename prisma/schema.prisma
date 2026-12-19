@@ -1,0 +1,36 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         Int      @id @default(autoincrement())
+  telegramId BigInt   @unique
+  firstName  String?
+  username   String?
+  createdAt  DateTime @default(now())
+  watches    Watch[]
+}
+
+model Watch {
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromCity       String
+  toCity         String
+  date           String // YYYY-MM-DD
+  trainType      String    @default("ANY") // ANY yoki "Afrosiyob", "Sharq" ...
+  carClass       String    @default("ANY") // ANY yoki "Plaskartli", "Kupe" ...
+  active         Boolean   @default(true)
+  lastSignature  String? // oxirgi topilgan bo'sh joylar "izi"
+  lastCheckedAt  DateTime?
+  lastNotifiedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([active, fromCity, toCity, date])
+}

@@ -1,0 +1,22 @@
+{
+  "name": "poyezd-chipta-kuzatuvchi-bot",
+  "version": "1.0.0",
+  "description": "O'zbekiston temir yo'llari (eticket.uzrailpass.uz) chiptalarini kuzatib, joy paydo bo'lganda Telegramda xabar beruvchi bot",
+  "main": "src/index.js",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "prisma db push --skip-generate && node src/index.js",
+    "dev": "node src/index.js",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "dotenv": "^16.4.5",
+    "playwright": "1.66.1",
+    "prisma": "6.19.3",
+    "telegraf": "4.16.3"
+  }
+}

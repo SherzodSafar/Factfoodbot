@@ -1,0 +1,98 @@
+const { Markup } = require('telegraf');
+const config = require('../config/default');
+const Watch = require('../models/Watch');
+const { searchTrains } = require('./railwayScraper');
+const { matchTrains, signature, newItems } = require('./matcher');
+const { watchTitle, trainsBlock } = require('../utils/format');
+const { todayStr } = require('../utils/date');
+
+let running = false;
+let failStreak = 0;
+let lastAdminAlert = 0;
+
+const BUY_URL = 'https://eticket.uzrailpass.uz/uz/home';
+const buyKeyboard = () => Markup.inlineKeyboard([[Markup.button.url('🎫 Chipta sotib olish', BUY_URL)]]);
+
+async function notifyAdmin(bot, text, screenshot) {
+  if (!config.ADMIN_ID) return;
+  if (Date.now() - lastAdminAlert < 30 * 60_000) return; // 30 daqiqada ko'pi bilan 1 marta
+  lastAdminAlert = Date.now();
+  try {
+    if (screenshot) await bot.telegram.sendPhoto(config.ADMIN_ID, { source: screenshot }, { caption: text.slice(0, 1000) });
+    else await bot.telegram.sendMessage(config.ADMIN_ID, text);
+  } catch (e) { /* */ }
+}
+
+async function sendFound(bot, watch, matched, fresh) {
+  const header = fresh
+    ? '🎉 <b>Chipta paydo bo\'ldi!</b>'
+    : '✅ <b>Hozir bo\'sh joylar bor:</b>';
+  const text = `${header}\n\n${watchTitle(watch)}\n\n${trainsBlock(matched)}\n\n⚡️ Tezroq oling — joylar tez tugaydi.`;
+  try {
+    await bot.telegram.sendMessage(String(watch.user.telegramId), text, { parse_mode: 'HTML', ...buyKeyboard() });
+    return true;
+  } catch (e) {
+    // Foydalanuvchi botni bloklagan bo'lsa — kuzatuvni to'xtatamiz
+    if (e && e.response && e.response.error_code === 403) await Watch.deactivate(watch.id).catch(() => {});
+    return false;
+  }
+}
+
+/** Bitta yo'nalish+sana bo'yicha barcha kuzatuvlarni tekshiradi */
+async function checkGroup(bot, watches) {
+  const { fromCity, toCity, date } = watches[0];
+  const res = await searchTrains(fromCity, toCity, date);
+  if (!res.ok) {
+    failStreak += 1;
+    console.error(`[monitor] ${fromCity}→${toCity} ${date}: ${res.error}`);
+    if (failStreak >= 3) {
+      await notifyAdmin(bot, `⚠️ Saytdan ma'lumot olinmayapti (${failStreak} marta ketma-ket).\n${fromCity}→${toCity} ${date}\nXato: ${res.error}`, res.screenshot);
+    }
+    return;
+  }
+  failStreak = 0;
+
+  for (const w of watches) {
+    const matched = matchTrains(w, res.trains);
+    const sig = signature(matched);
+    const added = newItems(w.lastSignature, sig);
+    const data = { lastCheckedAt: new Date(), lastSignature: sig };
+    if (added.length) {
+      const sent = await sendFound(bot, w, matched, true);
+      if (sent) data.lastNotifiedAt = new Date();
+    }
+    await Watch.update(w.id, data).catch(() => {});
+  }
+}
+
+async function runCycle(bot) {
+  if (running) return;
+  running = true;
+  try {
+    await Watch.expireBefore(todayStr());
+    const all = await Watch.listAllActive();
+    const groups = new Map();
+    for (const w of all) {
+      const key = `${w.fromCity}|${w.toCity}|${w.date}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(w);
+    }
+    for (const list of groups.values()) {
+      // eslint-disable-next-line no-await-in-loop
+      await checkGroup(bot, list).catch((e) => console.error('[monitor] group error', e));
+    }
+  } catch (e) {
+    console.error('[monitor] cycle error', e);
+  } finally {
+    running = false;
+  }
+}
+
+function start(bot) {
+  const ms = config.CHECK_INTERVAL_MIN * 60_000;
+  setTimeout(() => runCycle(bot), 20_000);
+  setInterval(() => runCycle(bot), ms);
+  console.log(`[monitor] har ${config.CHECK_INTERVAL_MIN} daqiqada tekshiradi`);
+}
+
+module.exports = { start, runCycle, sendFound, buyKeyboard };

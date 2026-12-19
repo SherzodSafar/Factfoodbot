@@ -1,0 +1,238 @@
+/**
+ * eticket.uzrailpass.uz saytida oddiy foydalanuvchi kabi qidiruv qiladi
+ * (shahar tanlash → sana tanlash → "Izlash") va natijalar sahifasidagi
+ * poyezdlar ro'yxatini o'qiydi. Sayt o'zi ishlatadigan himoya (XSRF, reCAPTCHA)
+ * haqiqiy brauzer ichida o'z-o'zidan ishlaydi.
+ */
+const { chromium } = require('playwright');
+const config = require('../config/default');
+const { MONTHS_UZ, parts } = require('../utils/date');
+
+let browser = null;
+let queue = Promise.resolve();
+
+async function getBrowser() {
+  if (browser && browser.isConnected()) return browser;
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROME_PATH || undefined,
+    args: [
+      '--no-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled',
+      '--disable-gpu', '--no-zygote', '--disable-extensions', '--js-flags=--max-old-space-size=192',
+    ],
+  });
+  browser.on('disconnected', () => { browser = null; });
+  return browser;
+}
+
+const norm = (s) => String(s || '')
+  .toLowerCase()
+  .replace(/[‘’ʻʼ`´]/g, "'")
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function clickCity(page, city) {
+  // Bosh sahifadagi tezkor shahar tugmalari ("Toshkent", "Samarqand", ...)
+  const ok = await page.evaluate((target) => {
+    const n = (s) => String(s || '').toLowerCase().replace(/[‘’ʻʼ`´]/g, "'").replace(/\s+/g, ' ').trim();
+    const btns = [...document.querySelectorAll('button')]
+      .filter((b) => b.offsetParent !== null && n(b.innerText) === n(target));
+    if (!btns.length) return false;
+    btns[btns.length - 1].click();
+    return true;
+  }, city);
+  if (!ok) throw new Error(`Saytda "${city}" shahar tugmasi topilmadi`);
+  await sleep(500);
+}
+
+async function pickDate(page, dateStr) {
+  const { y, m, d } = parts(dateStr);
+  const borish = page.getByRole('button', { name: /Borish/i }).first();
+  await borish.click();
+  await page.getByText(/sanani tanlang/i).last().waitFor({ state: 'visible', timeout: 10_000 });
+  await sleep(400);
+
+  // Kerakli oyga o'tish
+  for (let i = 0; i < 14; i += 1) {
+    const state = await page.evaluate((months) => {
+      const re = new RegExp(`^(${months.join('|')})\\s+(\\d{4})$`, 'i');
+      const el = [...document.querySelectorAll('body *')]
+        .find((e) => e.children.length === 0 && e.offsetParent !== null && re.test(e.textContent.trim()));
+      if (!el) return null;
+      const mt = el.textContent.trim().match(re);
+      const mIdx = months.findIndex((x) => x.toLowerCase() === mt[1].toLowerCase());
+      return { month: mIdx + 1, year: Number(mt[2]) };
+    }, MONTHS_UZ);
+    if (!state) throw new Error('Kalendar oyi o\'qilmadi');
+    const diff = (y - state.year) * 12 + (m - state.month);
+    if (diff === 0) break;
+    const moved = await page.evaluate((forward) => {
+      const months = /^(yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentabr|oktabr|noyabr|dekabr)\s+\d{4}$/i;
+      const header = [...document.querySelectorAll('body *')]
+        .find((e) => e.children.length === 0 && e.offsetParent !== null && months.test(e.textContent.trim()));
+      let box = header;
+      for (let k = 0; k < 5 && box; k += 1) {
+        const btns = [...box.querySelectorAll('button')].filter((b) => b.offsetParent !== null && !b.innerText.trim());
+        if (btns.length >= 2) {
+          (forward ? btns[btns.length - 1] : btns[0]).click();
+          return true;
+        }
+        box = box.parentElement;
+      }
+      return false;
+    }, diff > 0);
+    if (!moved) throw new Error('Kalendarda oy almashtirish tugmasi topilmadi');
+    await sleep(400);
+  }
+
+  // Kunni bosish
+  const clicked = await page.evaluate((day) => {
+    const months = /^(yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentabr|oktabr|noyabr|dekabr)\s+\d{4}$/i;
+    const header = [...document.querySelectorAll('body *')]
+      .find((e) => e.children.length === 0 && e.offsetParent !== null && months.test(e.textContent.trim()));
+    let root = header;
+    const numLeaves = (el) => [...el.querySelectorAll('*')]
+      .filter((e) => e.children.length === 0 && /^\d{1,2}$/.test(e.textContent.trim())).length;
+    while (root && numLeaves(root) < 28) root = root.parentElement;
+    if (!root) return 'no-root';
+    const cells = [...root.querySelectorAll('*')]
+      .filter((e) => e.children.length === 0 && e.offsetParent !== null && e.textContent.trim() === String(day))
+      // qo'shni oylarning kunlarini (ngb "outside") hisobga olmaymiz
+      .filter((e) => !/outside/i.test(`${e.className} ${e.parentElement ? e.parentElement.className : ''}`));
+    if (!cells.length) return 'no-cell';
+    const cell = cells[0];
+    const cls = `${cell.className} ${cell.parentElement ? cell.parentElement.className : ''}`;
+    if (/disabled|inactive|past/i.test(cls) || cell.closest('[disabled]')) return 'disabled';
+    (cell.closest('button,td,[role="gridcell"]') || cell).click();
+    return 'ok';
+  }, d);
+  if (clicked === 'disabled') throw new Error('Bu sana saytda hali ochilmagan yoki o\'tib ketgan');
+  if (clicked !== 'ok') throw new Error(`Kalendarda kun tanlanmadi (${clicked})`);
+  await sleep(600);
+}
+
+async function readTrains(page) {
+  return page.evaluate(() => {
+    const lines = (el) => (el ? el.innerText.split('\n').map((s) => s.trim()).filter(Boolean) : []);
+    const box = document.querySelector('.trains__direction--forward') || document;
+    return [...box.querySelectorAll('li.direction__item')].map((li) => {
+      const first = lines(li.querySelector('.info__part--first'));
+      const second = lines(li.querySelector('.info__part--second'));
+      const infoItems = [...li.querySelectorAll(':scope > .info__item')]
+        .filter((e) => !/tanlash/i.test(e.innerText));
+      const info = lines(infoItems[0]);
+      const third = lines(li.querySelector('.info__part--third'));
+      const soldOut = li.classList.contains('direction__item--disabled') || !!li.querySelector('.train-sold');
+
+      const classes = [];
+      let cur = null;
+      for (const l of third) {
+        if (/so.?m/i.test(l) || /^\d[\d\s]*\d\s*(so|сум|sum)/i.test(l)) {
+          if (cur) cur.price = Number(l.replace(/[^\d]/g, '')) || null;
+        } else if (/^\d+$/.test(l)) {
+          if (cur) cur.seats = Number(l);
+        } else {
+          cur = { name: l, seats: 0, price: null };
+          classes.push(cur);
+        }
+      }
+      return {
+        depTime: first[0] || '',
+        duration: second.length >= 3 ? second[0] : '',
+        arrTime: second.length >= 3 ? second[1] : (second[0] || ''),
+        brand: info[0] || '',
+        number: info[1] || '',
+        route: info[2] || '',
+        soldOut,
+        classes: soldOut ? [] : classes.filter((c) => c.seats > 0),
+      };
+    });
+  });
+}
+
+async function doSearch(from, to, dateStr) {
+  const b = await getBrowser();
+  const context = await b.newContext({
+    locale: 'uz-UZ',
+    timezoneId: config.TZ,
+    viewport: { width: 1366, height: 900 },
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  });
+  await context.addInitScript(() => {
+    try { localStorage.setItem('cookie_consent_accepted', 'true'); } catch (e) { /* */ }
+  });
+  // Xotirani tejash: rasm, shrift, video va reklama/analitika yuklanmaydi
+  await context.route('**/*', (route) => {
+    const req = route.request();
+    const type = req.resourceType();
+    if (['image', 'font', 'media'].includes(type)) return route.abort();
+    if (/google-analytics|googletagmanager|facebook|doubleclick|stripe/.test(req.url())) return route.abort();
+    return route.continue();
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20_000);
+  try {
+    await page.goto(config.SITE_URL, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    await page.getByRole('button', { name: /^Izlash$/i }).first().waitFor({ state: 'visible', timeout: 30_000 });
+    await sleep(1000);
+
+    await clickCity(page, from);
+    await clickCity(page, to);
+    await pickDate(page, dateStr);
+
+    const respPromise = page.waitForResponse(
+      (r) => /handbook\/trains\/list/.test(r.url()) && r.request().method() === 'POST',
+      { timeout: 40_000 },
+    );
+    await page.getByRole('button', { name: /^Izlash$/i }).first().click();
+    const resp = await respPromise;
+    if (resp.status() >= 400) throw new Error(`Sayt javobi: HTTP ${resp.status()}`);
+
+    // Ro'yxat chizilishini kutish
+    await Promise.race([
+      page.locator('li.direction__item').first().waitFor({ state: 'attached', timeout: 15_000 }),
+      page.getByText(/topilmadi|mavjud emas|poyezdlar yo.q/i).first().waitFor({ timeout: 15_000 }),
+    ]).catch(() => {});
+    await sleep(1200);
+
+    const trains = await readTrains(page);
+    return { ok: true, trains };
+  } catch (err) {
+    let screenshot = null;
+    try { screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (e) { /* */ }
+    return { ok: false, error: err.message, screenshot };
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+/**
+ * Qidiruvlar navbat bilan, bittadan bajariladi (server va saytni ortiqcha yuklamaslik uchun).
+ * Natija: { ok: true, trains: [...] } yoki { ok: false, error, screenshot }
+ */
+let pending = 0;
+let idleTimer = null;
+
+function searchTrains(from, to, dateStr) {
+  pending += 1;
+  if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+  const run = queue.then(() => doSearch(from, to, dateStr));
+  queue = run.catch(() => {}).then(() => {
+    pending -= 1;
+    // Ish bo'lmasa brauzerni yopamiz (bepul serverda xotira kam)
+    if (pending === 0) {
+      idleTimer = setTimeout(() => { if (pending === 0) close(); }, 60_000);
+    }
+  });
+  return run;
+}
+
+async function close() {
+  const b = browser;
+  browser = null;
+  if (b) await b.close().catch(() => {});
+}
+
+module.exports = { searchTrains, close, norm };
