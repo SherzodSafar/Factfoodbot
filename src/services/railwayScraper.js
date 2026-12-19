@@ -45,6 +45,8 @@ async function getContext() {
   await context.route('**/*', (route) => {
     const req = route.request();
     const type = req.resourceType();
+    // reCAPTCHA (google.com/recaptcha, gstatic) to'liq ishlashi uchun uning fayllari bloklanmaydi
+    if (/recaptcha|gstatic\.com/.test(req.url())) return route.continue();
     if (['image', 'font', 'media'].includes(type)) return route.abort();
     if (/google-analytics|googletagmanager|facebook|doubleclick|stripe|gsi\/client/.test(req.url())) return route.abort();
     return route.continue();

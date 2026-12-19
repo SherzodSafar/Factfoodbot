@@ -107,7 +107,7 @@ async function onText(ctx, next) {
       await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
       console.error('[login]', e.message);
       if (e.screenshot) await ctx.replyWithPhoto({ source: e.screenshot }, { caption: 'Sayt shu holatda qoldi (parol ko\'rinmaydi)' }).catch(() => {});
-      return ctx.reply(`❌ ${e.message}\n\nQayta urinish uchun «🤖 Avto-xarid» → «Sayt hisobini ulash».`);
+      return ctx.reply(`❌ ${e.message}${e.apiLog ? `\n\n🔎 Sayt javoblari:\n${e.apiLog}` : ''}\n\nQayta urinish uchun «🤖 Avto-xarid» → «Sayt hisobini ulash».`);
     }
   }
   if (st.step === 'card') {

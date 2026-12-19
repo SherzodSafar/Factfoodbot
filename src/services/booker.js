@@ -14,6 +14,16 @@ const BASE = new URL(config.SITE_URL).origin;
 
 /** Kirish: pochta yoki telefon raqam (+998...) va parol */
 async function login(page, loginId, password) {
+  // Diagnostika: kirish paytidagi sayt API javoblari (token chiqmasligi uchun faqat xatolar matni)
+  const apiLog = [];
+  const onResp = async (r) => {
+    const u = r.url();
+    if (!/\/api\//.test(u) || /handbook|line-runner|time$/.test(u)) return;
+    let body = '';
+    if (r.status() >= 400) { try { body = (await r.text()).slice(0, 160); } catch (e) { /* */ } }
+    apiLog.push(`${r.request().method()} ${u.replace(/^https?:\/\/[^/]+/, '')} → ${r.status()}${body ? ` ${body}` : ''}`);
+  };
+  page.on('response', onResp);
   await page.goto(`${BASE}/uz/auth/login`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   await page.locator('input[type="password"]').first().waitFor({ state: 'attached', timeout: 30_000 });
   await sleep(1200);
@@ -51,13 +61,25 @@ async function login(page, loginId, password) {
       .find((x) => /^\s*kirish\s*$/i.test(x.innerText || '') && x.offsetParent !== null);
     return b && !b.disabled;
   }, null, { timeout: 10_000 }).catch(() => {});
-  await page.evaluate(() => {
-    const b = [...document.querySelectorAll('button[type=submit], button')]
-      .find((x) => /^\s*kirish\s*$/i.test(x.innerText || '') && x.offsetParent !== null);
-    if (b) b.click();
-  });
+  // Haqiqiy sichqoncha bilan bosish (reCAPTCHA odam harakatini kutadi)
+  const kirish = page.locator('button[type=submit]').filter({ hasText: /kirish/i }).first();
+  const box = await kirish.boundingBox().catch(() => null);
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2 - 30, box.y + box.height / 2 - 20, { steps: 8 });
+    await sleep(200);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 80 });
+  } else {
+    await kirish.click().catch(() => {});
+  }
+  let ok = await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 15_000 }).then(() => true).catch(() => false);
+  if (!ok) {
+    // ikkinchi urinish: Enter tugmasi
+    await pw.press('Enter').catch(() => {});
+    ok = await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 15_000 }).then(() => true).catch(() => false);
+  }
+  page.off('response', onResp);
   try {
-    await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 30_000 });
+    if (!ok) throw new Error('login-timeout');
   } catch (e) {
     const msg = await page.evaluate(() => {
       const el = [...document.querySelectorAll('.toast, .error, .invalid-feedback, [class*="error"], [class*="alert"], [class*="toast"]')]
@@ -65,6 +87,8 @@ async function login(page, loginId, password) {
       return el ? el.innerText.trim() : '';
     }).catch(() => '');
     const err = new Error(`Saytga kirib bo'lmadi${msg ? `: ${msg}` : ''}`);
+    err.apiLog = apiLog.slice(-8).join('\n') || 'sayt API ga hech qanday so\'rov yuborilmadi';
+    console.error('[login api]', err.apiLog);
     try { err.screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (x) { /* */ }
     throw err;
   }
