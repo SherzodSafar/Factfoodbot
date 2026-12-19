@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "start": "prisma db push --skip-generate && node src/index.js",
+    "start": "sh start.sh",
     "dev": "node src/index.js",
     "postinstall": "prisma generate"
   },

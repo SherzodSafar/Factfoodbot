@@ -40,16 +40,6 @@ async function main() {
   // Ishga tushganda bir marta sinov qidiruvi — saytdan o'qish ishlayotganini logda ko'rsatadi
   const me = await bot.telegram.getMe().catch(() => null);
   if (me) console.log(`Bot: @${me.username}`);
-  // Tarmoq diagnostikasi: sayt serverdan ochiladimi?
-  for (const u of ['https://eticket.uzrailpass.uz/uz/home', 'https://eticket.railway.uz/', 'https://railway.uz/']) {
-    const t = Date.now();
-    try {
-      const r = await fetch(u, { signal: AbortSignal.timeout(20_000), redirect: 'manual' });
-      console.log(`[net] ${u} -> HTTP ${r.status} (${Date.now() - t}ms)`);
-    } catch (e) {
-      console.log(`[net] ${u} -> XATO ${e.cause ? e.cause.code || e.cause.message : e.message} (${Date.now() - t}ms)`);
-    }
-  }
   setTimeout(async () => {
     const { addDays, todayStr } = require('./utils/date');
     const d = addDays(todayStr(), 3);
@@ -59,10 +49,11 @@ async function main() {
       const free = r.trains.filter((t) => !t.soldOut).length;
       console.log(`[self-test] OK ${d}: ${r.trains.length} ta poyezd, ${free} tasida joy bor (${Math.round((Date.now() - t0) / 1000)}s)`);
       if (r.trains[0]) console.log('[self-test] namuna:', JSON.stringify(r.trains.find((t) => !t.soldOut) || r.trains[0]));
+      await monitor.sendAdmin(bot, `✅ Bot temir yo'l saytiga muvaffaqiyatli ulandi.\nSinov: Toshkent → Samarqand, ${d}: ${r.trains.length} ta poyezd topildi.`);
     } else {
       console.log(`[self-test] XATO: ${r.error}`);
     }
-  }, 5_000);
+  }, 20_000);
   await bot.launch({ dropPendingUpdates: true }, () => console.log('🤖 Bot ishga tushdi'));
 }
 

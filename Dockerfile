@@ -6,7 +6,8 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates tzdata \
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates tzdata curl \
+    && curl -fsSL https://tailscale.com/install.sh | sh \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json ./
@@ -15,5 +16,6 @@ RUN npm install --omit=dev && npx playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm
 
 COPY src ./src
+COPY start.sh ./start.sh
 
-CMD ["npm", "start"]
+CMD ["sh", "start.sh"]

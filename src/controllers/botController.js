@@ -118,9 +118,15 @@ async function listWatches(ctx) {
 }
 
 async function stats(ctx) {
-  if (!config.ADMIN_ID || String(ctx.from.id) !== config.ADMIN_ID) return;
+  if (config.ADMIN_ID && String(ctx.from.id) !== config.ADMIN_ID) return;
   const [users, watches] = await Promise.all([User.count(), Watch.countActive()]);
-  await ctx.reply(`👥 Foydalanuvchilar: ${users}\n👀 Faol kuzatuvlar: ${watches}`);
+  const tailscale = require('../services/tailscale');
+  let phone = 'ishlatilmaydi';
+  if (tailscale.enabled()) {
+    const st = await tailscale.ensureExitNode();
+    phone = st.ok ? `✅ ulangan (${st.name})` : `❌ ${st.error}`;
+  }
+  await ctx.reply(`👥 Foydalanuvchilar: ${users}\n👀 Faol kuzatuvlar: ${watches}\n📱 Uydagi telefon: ${phone}`);
 }
 
 // ───────────── Yaratish bosqichlari ─────────────
@@ -280,7 +286,7 @@ async function onCheckNow(ctx) {
   const wait = await ctx.reply('⏳ Saytni tekshiryapman, biroz kuting…');
   const res = await searchTrains(w.fromCity, w.toCity, w.date);
   await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
-  if (!res.ok) return ctx.reply('Sayt hozir javob bermadi. Birozdan keyin qayta urinib ko\'ring.');
+  if (!res.ok) return ctx.reply(res.offline ? 'Hozir tekshirib bo\'lmadi: bot ulanadigan uydagi telefon oflayn. Ulanishi bilan kuzatuv davom etadi.' : 'Sayt hozir javob bermadi. Birozdan keyin qayta urinib ko\'ring.');
   const matched = matchTrains(w, res.trains);
   await Watch.update(w.id, { lastCheckedAt: new Date(), lastSignature: signature(matched) });
   if (matched.length) {

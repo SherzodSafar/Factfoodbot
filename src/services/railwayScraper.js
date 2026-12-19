@@ -7,6 +7,7 @@
 const { chromium } = require('playwright');
 const config = require('../config/default');
 const { MONTHS_UZ, parts } = require('../utils/date');
+const tailscale = require('./tailscale');
 
 let context = null; // doimiy brauzer profili (sayt fayllari keshda saqlanadi → trafik kam)
 let queue = Promise.resolve();
@@ -179,6 +180,8 @@ async function readTrains(page) {
 }
 
 async function doSearch(from, to, dateStr) {
+  const tsState = await tailscale.ensureExitNode();
+  if (!tsState.ok) return { ok: false, offline: true, error: tsState.error };
   const ctx = await getContext();
   for (const pg of ctx.pages()) await pg.close().catch(() => {});
   const page = await ctx.newPage();

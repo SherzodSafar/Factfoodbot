@@ -13,14 +13,40 @@ let lastAdminAlert = 0;
 const BUY_URL = 'https://eticket.uzrailpass.uz/uz/home';
 const buyKeyboard = () => Markup.inlineKeyboard([[Markup.button.url('🎫 Chipta sotib olish', BUY_URL)]]);
 
+const prisma = require('../database/connection');
+
+// ADMIN_ID berilmagan bo'lsa — botdan birinchi foydalangan odam admin hisoblanadi
+async function adminChatId() {
+  if (config.ADMIN_ID) return config.ADMIN_ID;
+  const first = await prisma.user.findFirst({ orderBy: { id: 'asc' } }).catch(() => null);
+  return first ? String(first.telegramId) : null;
+}
+
+async function sendAdmin(bot, text, screenshot) {
+  const id = await adminChatId();
+  if (!id) return;
+  try {
+    if (screenshot) await bot.telegram.sendPhoto(id, { source: screenshot }, { caption: text.slice(0, 1000) });
+    else await bot.telegram.sendMessage(id, text);
+  } catch (e) { /* */ }
+}
+
 async function notifyAdmin(bot, text, screenshot) {
-  if (!config.ADMIN_ID) return;
   if (Date.now() - lastAdminAlert < 30 * 60_000) return; // 30 daqiqada ko'pi bilan 1 marta
   lastAdminAlert = Date.now();
-  try {
-    if (screenshot) await bot.telegram.sendPhoto(config.ADMIN_ID, { source: screenshot }, { caption: text.slice(0, 1000) });
-    else await bot.telegram.sendMessage(config.ADMIN_ID, text);
-  } catch (e) { /* */ }
+  await sendAdmin(bot, text, screenshot);
+}
+
+// Telefon (proksi) holati o'zgarganda adminga xabar
+let phoneOffline = false;
+async function phoneState(bot, offline, error) {
+  if (offline && !phoneOffline) {
+    phoneOffline = true;
+    await sendAdmin(bot, `📵 Uydagi telefon bilan aloqa yo'q — kuzatuv vaqtincha to'xtadi.\nSabab: ${error}\n\nTelefon yoqilganini, Wi-Fi'ga ulanganini va Tailscale ishlayotganini tekshiring.`);
+  } else if (!offline && phoneOffline) {
+    phoneOffline = false;
+    await sendAdmin(bot, '✅ Telefon bilan aloqa tiklandi — kuzatuv davom etmoqda.');
+  }
 }
 
 async function sendFound(bot, watch, matched, fresh) {
@@ -42,6 +68,8 @@ async function sendFound(bot, watch, matched, fresh) {
 async function checkGroup(bot, watches) {
   const { fromCity, toCity, date } = watches[0];
   const res = await searchTrains(fromCity, toCity, date);
+  await phoneState(bot, !!res.offline, res.error);
+  if (res.offline) return;
   if (!res.ok) {
     failStreak += 1;
     console.error(`[monitor] ${fromCity}→${toCity} ${date}: ${res.error}`);
@@ -95,4 +123,4 @@ function start(bot) {
   console.log(`[monitor] har ${config.CHECK_INTERVAL_MIN} daqiqada tekshiradi`);
 }
 
-module.exports = { start, runCycle, sendFound, buyKeyboard };
+module.exports = { start, runCycle, sendFound, buyKeyboard, sendAdmin };
