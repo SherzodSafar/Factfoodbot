@@ -15,6 +15,20 @@ model User {
   username   String?
   createdAt  DateTime @default(now())
   watches    Watch[]
+  account    Account?
+}
+
+// Avto-xarid uchun: sayt hisobi, karta (shifrlangan) va saqlangan yo'lovchilar
+model Account {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email       String?
+  passwordEnc String?
+  cardEnc     String? // "8600123412341234|12/29" shifrlangan
+  cardMask    String? // ko'rsatish uchun: 8600 **** **** 1234
+  passengers  Json? // [{ fio, birth, doc }]
+  updatedAt   DateTime @updatedAt
 }
 
 model Watch {
@@ -27,6 +41,9 @@ model Watch {
   trainType      String    @default("ANY") // ANY yoki "Afrosiyob", "Sharq" ...
   carClass       String    @default("ANY") // ANY yoki vergul bilan: "Plaskartli,Kupe"
   passengers     Int       @default(1) // nechta chipta kerak
+  autoBuy        Boolean   @default(false) // joy chiqsa avtomatik bron + to'lov
+  buyFor         Json? // avto-xarid yo'lovchilari: ["MADAMINOV FAYZULLA ...", ...]
+  lastBuyTryAt   DateTime?
   active         Boolean   @default(true)
   lastSignature  String? // oxirgi topilgan bo'sh joylar "izi"
   lastCheckedAt  DateTime?

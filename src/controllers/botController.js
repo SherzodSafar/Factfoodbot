@@ -1,6 +1,7 @@
 const { Markup } = require('telegraf');
 const config = require('../config/default');
 const User = require('../models/User');
+const Account = require('../models/Account');
 const Watch = require('../models/Watch');
 const { searchTrains } = require('../services/railwayScraper');
 const { matchTrains, signature } = require('../services/matcher');
@@ -15,7 +16,8 @@ const BTN_HELP = 'ℹ️ Yordam';
 // Yangi kuzatuv yaratilayotgan paytdagi vaqtinchalik holat: telegramId -> draft
 const drafts = new Map();
 
-const mainMenu = () => Markup.keyboard([[BTN_NEW], [BTN_LIST, BTN_HELP]]).resize();
+const BTN_AUTO = '🤖 Avto-xarid';
+const mainMenu = () => Markup.keyboard([[BTN_NEW], [BTN_LIST, BTN_AUTO], [BTN_HELP]]).resize();
 
 const cityKeyboard = (prefix, exclude) => {
   const btns = config.CITIES
@@ -241,15 +243,81 @@ async function onCarClass(ctx) {
   return safeEdit(ctx, classText(dr), classKeyboard(dr.classes));
 }
 
+function passengerCountKeyboard() {
+  const nums = [1, 2, 3, 4, 5, 6].map((n) => Markup.button.callback(String(n), `pc:${n}`));
+  return Markup.inlineKeyboard([
+    nums.slice(0, 3), nums.slice(3),
+    [Markup.button.callback('❌ Bekor qilish', 'cancel')],
+  ]);
+}
+const COUNT_TEXT = '🎫 Nechta <b>chipta</b> kerak? (bir vagon turida shuncha bo\'sh joy bo\'lsa xabar beraman)';
+
 async function onClassesDone(ctx) {
   const dr = getDraft(ctx);
   if (!dr || !dr.trainType) return ctx.answerCbQuery('Qaytadan boshlang');
   dr.carClass = dr.classes && dr.classes.length ? dr.classes.join(',') : 'ANY';
-  dr.step = 'passengers';
   await ctx.answerCbQuery();
-  const nums = [1, 2, 3, 4, 5, 6].map((n) => Markup.button.callback(String(n), `pc:${n}`));
-  return safeEdit(ctx, '🎫 Nechta <b>chipta</b> kerak? (bir vagon turida shuncha bo\'sh joy bo\'lsa xabar beraman)', Markup.inlineKeyboard([
-    nums.slice(0, 3), nums.slice(3),
+  const acc = await Account.get(dr.userId);
+  if (Account.ready(acc)) {
+    dr.step = 'autobuy';
+    dr.savedPassengers = acc.passengers;
+    return safeEdit(ctx, '🤖 Mos joy chiqqanda <b>avtomatik sotib olaymi?</b>\n\nBot bron qiladi, kartangiz bilan to\'lovni boshlaydi va SMS-kodni sizdan so\'raydi.', Markup.inlineKeyboard([
+      [Markup.button.callback('✅ Ha, avtomatik sotib ol', 'ab:1')],
+      [Markup.button.callback('🔔 Yo\'q, faqat xabar ber', 'ab:0')],
+      [Markup.button.callback('❌ Bekor qilish', 'cancel')],
+    ]));
+  }
+  dr.step = 'passengers';
+  return safeEdit(ctx, COUNT_TEXT, passengerCountKeyboard());
+}
+
+function buyForKeyboard(dr) {
+  const rows = dr.savedPassengers.slice(0, 20).map((p, i) => [Markup.button.callback(
+    `${dr.buyFor.includes(p.fio) ? '✅' : '▫️'} ${p.fio}`.slice(0, 60),
+    `bf:${i}`,
+  )]);
+  rows.push([Markup.button.callback(dr.buyFor.length ? `➡️ Davom etish (${dr.buyFor.length} ta yo'lovchi)` : '➡️ Davom etish', 'bfdone')]);
+  rows.push([Markup.button.callback('❌ Bekor qilish', 'cancel')]);
+  return Markup.inlineKeyboard(rows);
+}
+const BUYFOR_TEXT = '👥 Kimlarga chipta olinsin? Saytdagi saqlangan yo\'lovchilardan belgilang (1–4 ta). Belgilanganlar soni = chiptalar soni.';
+
+async function onAutoBuyChoice(ctx) {
+  const dr = getDraft(ctx);
+  if (!dr || !dr.carClass) return ctx.answerCbQuery('Qaytadan boshlang');
+  await ctx.answerCbQuery();
+  if (ctx.match[1] === '0') {
+    dr.autoBuy = false;
+    dr.step = 'passengers';
+    return safeEdit(ctx, COUNT_TEXT, passengerCountKeyboard());
+  }
+  dr.autoBuy = true;
+  dr.buyFor = [];
+  dr.step = 'buyfor';
+  return safeEdit(ctx, BUYFOR_TEXT, buyForKeyboard(dr));
+}
+
+async function onBuyForToggle(ctx) {
+  const dr = getDraft(ctx);
+  if (!dr || !dr.autoBuy) return ctx.answerCbQuery('Qaytadan boshlang');
+  const p = dr.savedPassengers[Number(ctx.match[1])];
+  if (!p) return ctx.answerCbQuery();
+  if (dr.buyFor.includes(p.fio)) dr.buyFor = dr.buyFor.filter((x) => x !== p.fio);
+  else if (dr.buyFor.length >= 4) return ctx.answerCbQuery('Bitta buyurtmada ko\'pi bilan 4 ta chipta', { show_alert: true });
+  else dr.buyFor.push(p.fio);
+  await ctx.answerCbQuery();
+  return safeEdit(ctx, BUYFOR_TEXT, buyForKeyboard(dr));
+}
+
+async function onBuyForDone(ctx) {
+  const dr = getDraft(ctx);
+  if (!dr || !dr.autoBuy) return ctx.answerCbQuery('Qaytadan boshlang');
+  if (!dr.buyFor.length) return ctx.answerCbQuery('Kamida bitta yo\'lovchini belgilang', { show_alert: true });
+  dr.passengers = dr.buyFor.length;
+  dr.step = 'confirm';
+  await ctx.answerCbQuery();
+  return safeEdit(ctx, `Tekshiring:\n\n${watchTitle(dr)}\n🤖 <b>Avtomatik sotib olish</b>: ${dr.buyFor.map(esc).join(', ')}\n\nKuzatuvni boshlaymizmi?`, Markup.inlineKeyboard([
+    [Markup.button.callback('✅ Ha, kuzatishni boshlash', 'ok')],
     [Markup.button.callback('❌ Bekor qilish', 'cancel')],
   ]));
 }
@@ -283,6 +351,8 @@ async function onConfirm(ctx) {
     trainType: dr.trainType,
     carClass: dr.carClass,
     passengers: dr.passengers,
+    autoBuy: !!dr.autoBuy,
+    buyFor: dr.autoBuy ? dr.buyFor : undefined,
   });
   await safeEdit(ctx, `✅ Kuzatuv #${watch.id} saqlandi!\n\n${watchTitle(watch)}\n\n⏳ Hozirgi holatni tekshiryapman…`);
 
@@ -294,10 +364,16 @@ async function onConfirm(ctx) {
   const matched = matchTrains(watch, res.trains);
   await Watch.update(watch.id, { lastCheckedAt: new Date(), lastSignature: signature(matched) });
   if (matched.length) {
-    return ctx.reply(
-      `✅ Hozirning o'zida mos bo'sh joylar bor:\n\n${trainsBlock(matched)}\n\nKuzatishda davom etaman — yangi joylar paydo bo'lsa yana xabar beraman.`,
+    await ctx.reply(
+      `✅ Hozirning o'zida mos bo'sh joylar bor:\n\n${trainsBlock(matched)}\n\n${watch.autoBuy ? '🤖 Avtomatik sotib olishni boshlayapman…' : 'Kuzatishda davom etaman — yangi joylar paydo bo\'lsa yana xabar beraman.'}`,
       { parse_mode: 'HTML', ...buyKeyboard() },
     );
+    if (watch.autoBuy) {
+      const full = await require('../database/connection').watch.findUnique({ where: { id: watch.id }, include: { user: true } });
+      require('../services/autoBuy').maybeBuy(ctx.telegram ? { telegram: ctx.telegram } : null, full, matched)
+        .catch((e) => console.error('[autobuy]', e));
+    }
+    return null;
   }
   const total = res.trains.length;
   return ctx.reply(
@@ -344,5 +420,6 @@ module.exports = {
   BTN_NEW, BTN_LIST, BTN_HELP,
   start, help, newWatch, listWatches, stats,
   onFrom, onTo, onDate, onDateManual, onText, onTrainType, onCarClass, onClassesDone, onPassengers, onConfirm, onCancel,
+  onAutoBuyChoice, onBuyForToggle, onBuyForDone, BTN_AUTO,
   onDelete, onCheckNow,
 };

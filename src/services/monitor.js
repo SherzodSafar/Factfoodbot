@@ -89,6 +89,10 @@ async function checkGroup(bot, watches) {
       const sent = await sendFound(bot, w, matched, true);
       if (sent) data.lastNotifiedAt = new Date();
     }
+    if (w.autoBuy && matched.length) {
+      // eslint-disable-next-line global-require
+      require('./autoBuy').maybeBuy(bot, w, matched).catch((e) => console.error('[autobuy]', e));
+    }
     await Watch.update(w.id, data).catch(() => {});
   }
 }

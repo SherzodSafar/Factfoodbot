@@ -9,7 +9,8 @@ function watchTitle(w) {
   const n = Number(w.passengers) || 1;
   return `🚆 <b>${esc(w.fromCity)} → ${esc(w.toCity)}</b>, ${human(w.date)}\n`
     + `🔎 ${esc(type)}, ${esc(cls)}\n`
-    + `🎫 ${n} ta chipta`;
+    + `🎫 ${n} ta chipta`
+    + (w.autoBuy ? `\n🤖 Avto-xarid: ${(w.buyFor || []).map(esc).join(', ')}` : '');
 }
 
 function trainsBlock(matched, limit = 8) {

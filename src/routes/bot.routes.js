@@ -1,4 +1,6 @@
 const c = require('../controllers/botController');
+const a = require('../controllers/autoBuyController');
+const autoBuy = require('../services/autoBuy');
 
 module.exports = function registerBotRoutes(bot) {
   bot.start(c.start);
@@ -10,6 +12,15 @@ module.exports = function registerBotRoutes(bot) {
   bot.hears(c.BTN_NEW, c.newWatch);
   bot.hears(c.BTN_LIST, c.listWatches);
   bot.hears(c.BTN_HELP, c.help);
+  bot.hears(a.BTN_AUTO, a.show);
+  bot.command('avto', a.show);
+  bot.action('ab_login', a.onLogin);
+  bot.action('ab_card', a.onCard);
+  bot.action('ab_pass', a.onPassengers);
+  bot.action('ab_del', a.onDelete);
+  bot.action(/^ab:([01])$/, c.onAutoBuyChoice);
+  bot.action(/^bf:(\d+)$/, c.onBuyForToggle);
+  bot.action('bfdone', c.onBuyForDone);
 
   bot.action(/^f:(\d+)$/, c.onFrom);
   bot.action(/^t:(\d+)$/, c.onTo);
@@ -24,7 +35,7 @@ module.exports = function registerBotRoutes(bot) {
   bot.action(/^del:(\d+)$/, c.onDelete);
   bot.action(/^chk:(\d+)$/, c.onCheckNow);
 
-  bot.on('text', c.onText, (ctx) => ctx.reply('Menyudan tanlang 👇'));
+  bot.on('text', autoBuy.handleSms, a.onText, c.onText, (ctx) => ctx.reply('Menyudan tanlang 👇'));
 
   bot.catch((err, ctx) => {
     console.error('[bot] xato:', err);

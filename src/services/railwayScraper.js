@@ -152,10 +152,12 @@ async function readTrains(page) {
       const info = lines(infoItems[0]);
       const third = lines(li.querySelector('.info__part--third'));
       const soldOut = li.classList.contains('direction__item--disabled') || !!li.querySelector('.train-sold');
+      // "Faqat kassada sotiladi" — internetdan sotib bo'lmaydi
+      const kassaOnly = !!li.querySelector('.train-old') || /kassada sotiladi/i.test(li.innerText);
 
       const classes = [];
       let cur = null;
-      for (const l of third) {
+      for (const l of third.filter((x) => !/kassada/i.test(x))) {
         if (/so.?m/i.test(l) || /^\d[\d\s]*\d\s*(so|сум|sum)/i.test(l)) {
           if (cur) cur.price = Number(l.replace(/[^\d]/g, '')) || null;
         } else if (/^\d+$/.test(l)) {
@@ -172,45 +174,82 @@ async function readTrains(page) {
         brand: info[0] || '',
         number: info[1] || '',
         route: info[2] || '',
-        soldOut,
-        classes: soldOut ? [] : classes.filter((c) => c.seats > 0),
+        soldOut: soldOut || kassaOnly,
+        kassaOnly,
+        classes: soldOut || kassaOnly ? [] : classes.filter((c) => c.seats > 0),
       };
     });
   });
 }
 
-async function doSearch(from, to, dateStr) {
+async function routeLabels(page) {
+  return page.evaluate(() => {
+    const get = (re) => {
+      const b = [...document.querySelectorAll('button')].find((x) => re.test(x.innerText.trim()) && x.offsetParent !== null);
+      return b ? b.innerText.replace(re, '').replace(/\s+/g, ' ').trim() : '';
+    };
+    return { from: get(/^Qayerdan/i), to: get(/^Qayerga/i) };
+  });
+}
+
+/** Ochiq sahifada (bosh sahifa) qidiruv qiladi va natijalar sahifasida to'xtaydi */
+async function searchOnPage(page, from, to, dateStr) {
+  await page.goto(config.SITE_URL, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+  await page.getByRole('button', { name: /^Izlash$/i }).first().waitFor({ state: 'visible', timeout: 30_000 });
+  await sleep(1000);
+
+  // Sayt shahar tugmalarini navbat bilan "Qayerdan" va "Qayerga" ga qo'yadi
+  await clickCity(page, from);
+  await clickCity(page, to);
+  let lab = await routeLabels(page);
+  if (norm(lab.from) === norm(to) && norm(lab.to) === norm(from)) {
+    await page.getByRole('button', { name: /Swap departure/i }).first().click().catch(() => {});
+    await sleep(400);
+    lab = await routeLabels(page);
+  }
+  if (lab.from && lab.to && (norm(lab.from) !== norm(from) || norm(lab.to) !== norm(to))) {
+    throw new Error(`Yo'nalish noto'g'ri tanlandi: ${lab.from} → ${lab.to}`);
+  }
+  await pickDate(page, dateStr);
+
+  const respPromise = page.waitForResponse(
+    (r) => /handbook\/trains\/list/.test(r.url()) && r.request().method() === 'POST',
+    { timeout: 40_000 },
+  );
+  await page.getByRole('button', { name: /^Izlash$/i }).first().click();
+  const resp = await respPromise;
+  if (resp.status() >= 400) throw new Error(`Sayt javobi: HTTP ${resp.status()}`);
+
+  await Promise.race([
+    page.locator('li.direction__item').first().waitFor({ state: 'attached', timeout: 15_000 }),
+    page.getByText(/topilmadi|mavjud emas|poyezdlar yo.q/i).first().waitFor({ timeout: 15_000 }),
+  ]).catch(() => {});
+  await sleep(1200);
+  return readTrains(page);
+}
+
+async function newPage() {
   const tsState = await tailscale.ensureExitNode();
-  if (!tsState.ok) return { ok: false, offline: true, error: tsState.error };
+  if (!tsState.ok) {
+    const e = new Error(tsState.error);
+    e.offline = true;
+    throw e;
+  }
   const ctx = await getContext();
-  for (const pg of ctx.pages()) await pg.close().catch(() => {});
   const page = await ctx.newPage();
   page.setDefaultTimeout(20_000);
+  return page;
+}
+
+async function doSearch(from, to, dateStr) {
+  let page;
   try {
-    await page.goto(config.SITE_URL, { waitUntil: 'domcontentloaded', timeout: 45_000 });
-    await page.getByRole('button', { name: /^Izlash$/i }).first().waitFor({ state: 'visible', timeout: 30_000 });
-    await sleep(1000);
-
-    await clickCity(page, from);
-    await clickCity(page, to);
-    await pickDate(page, dateStr);
-
-    const respPromise = page.waitForResponse(
-      (r) => /handbook\/trains\/list/.test(r.url()) && r.request().method() === 'POST',
-      { timeout: 40_000 },
-    );
-    await page.getByRole('button', { name: /^Izlash$/i }).first().click();
-    const resp = await respPromise;
-    if (resp.status() >= 400) throw new Error(`Sayt javobi: HTTP ${resp.status()}`);
-
-    // Ro'yxat chizilishini kutish
-    await Promise.race([
-      page.locator('li.direction__item').first().waitFor({ state: 'attached', timeout: 15_000 }),
-      page.getByText(/topilmadi|mavjud emas|poyezdlar yo.q/i).first().waitFor({ timeout: 15_000 }),
-    ]).catch(() => {});
-    await sleep(1200);
-
-    const trains = await readTrains(page);
+    page = await newPage();
+  } catch (e) {
+    return { ok: false, offline: !!e.offline, error: e.message };
+  }
+  try {
+    const trains = await searchOnPage(page, from, to, dateStr);
     return { ok: true, trains };
   } catch (err) {
     let screenshot = null;
@@ -218,7 +257,6 @@ async function doSearch(from, to, dateStr) {
     return { ok: false, error: err.message, screenshot };
   } finally {
     await page.close().catch(() => {});
-    await ctx.clearCookies().catch(() => {});
   }
 }
 
@@ -228,19 +266,27 @@ async function doSearch(from, to, dateStr) {
  */
 let pending = 0;
 let idleTimer = null;
+let holds = 0; // ochiq turgan bron sahifalari (SMS kutilmoqda) — brauzerni yopmaslik uchun
 
-function searchTrains(from, to, dateStr) {
+/** Brauzer bilan ishlaydigan har qanday vazifani navbat bilan bajaradi */
+function runExclusive(fn) {
   pending += 1;
   if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-  const run = queue.then(() => doSearch(from, to, dateStr));
+  const run = queue.then(fn);
   queue = run.catch(() => {}).then(() => {
     pending -= 1;
-    // Ish bo'lmasa brauzerni yopamiz (bepul serverda xotira kam)
-    if (pending === 0) {
-      idleTimer = setTimeout(() => { if (pending === 0) close(); }, 10 * 60_000);
+    if (pending === 0 && holds === 0) {
+      idleTimer = setTimeout(() => { if (pending === 0 && holds === 0) close(); }, 10 * 60_000);
     }
   });
   return run;
+}
+
+function hold() { holds += 1; }
+function release() { holds = Math.max(0, holds - 1); }
+
+function searchTrains(from, to, dateStr) {
+  return runExclusive(() => doSearch(from, to, dateStr));
 }
 
 async function close() {
@@ -249,4 +295,6 @@ async function close() {
   if (c) await c.close().catch(() => {});
 }
 
-module.exports = { searchTrains, close, norm };
+module.exports = {
+  searchTrains, close, norm, sleep, newPage, searchOnPage, runExclusive, hold, release,
+};

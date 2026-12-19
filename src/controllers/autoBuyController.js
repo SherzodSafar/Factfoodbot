@@ -1,0 +1,129 @@
+const { Markup } = require('telegraf');
+const User = require('../models/User');
+const Account = require('../models/Account');
+const booker = require('../services/booker');
+const crypto = require('../utils/crypto');
+const { esc } = require('../utils/format');
+
+const BTN_AUTO = '🤖 Avto-xarid';
+
+// telegramId -> { step: 'email'|'password'|'card'|'expiry', email?, card? }
+const setup = new Map();
+
+function menuKeyboard(acc) {
+  const rows = [
+    [Markup.button.callback(acc && acc.email ? '🔐 Hisobni qayta ulash' : '🔐 Sayt hisobini ulash', 'ab_login')],
+    [Markup.button.callback(acc && acc.cardEnc ? '💳 Kartani almashtirish' : '💳 Kartani ulash', 'ab_card')],
+  ];
+  if (acc && acc.email) rows.push([Markup.button.callback('👥 Yo\'lovchilar ro\'yxatini yangilash', 'ab_pass')]);
+  if (acc) rows.push([Markup.button.callback('🗑 Ma\'lumotlarni o\'chirish', 'ab_del')]);
+  return Markup.inlineKeyboard(rows);
+}
+
+function statusText(acc) {
+  const p = acc && Array.isArray(acc.passengers) ? acc.passengers : [];
+  return '<b>🤖 Avtomatik xarid</b>\n\n'
+    + 'Joy chiqishi bilan bot sizning eticket.uzrailpass.uz hisobingizdan bron qiladi, kartangiz bilan to\'lovni boshlaydi va SMS-kodni sizdan so\'raydi. Kodni yubormaguningizcha pul yechilmaydi.\n\n'
+    + `🔐 Hisob: ${acc && acc.email ? `✅ ${esc(acc.email)}` : '❌ ulanmagan'}\n`
+    + `💳 Karta: ${acc && acc.cardMask ? `✅ ${esc(acc.cardMask)}` : '❌ ulanmagan'}\n`
+    + `👥 Saqlangan yo'lovchilar: ${p.length ? `${p.length} ta` : '—'}\n\n`
+    + (Account.ready(acc)
+      ? '✅ Tayyor. Yangi kuzatuv qo\'shganda «Avtomatik sotib olish» ni tanlashingiz mumkin.'
+      : 'Avto-xarid uchun hisob va kartani ulang.');
+}
+
+async function show(ctx) {
+  if (!crypto.available()) return ctx.reply('Avto-xarid hozircha sozlanmagan (server kaliti yo\'q).');
+  const user = await User.upsertFromCtx(ctx.from);
+  const acc = await Account.get(user.id);
+  return ctx.reply(statusText(acc), { parse_mode: 'HTML', ...menuKeyboard(acc) });
+}
+
+async function onLogin(ctx) {
+  await ctx.answerCbQuery();
+  setup.set(ctx.from.id, { step: 'email' });
+  return ctx.reply('📧 eticket.uzrailpass.uz saytiga kiradigan <b>elektron pochtangizni</b> yozing:', { parse_mode: 'HTML' });
+}
+
+async function onCard(ctx) {
+  await ctx.answerCbQuery();
+  setup.set(ctx.from.id, { step: 'card' });
+  return ctx.reply('💳 Uzcard yoki Humo <b>karta raqamini</b> yozing (16 ta raqam). Xabaringiz chatdan darhol o\'chiriladi, karta serverda shifrlangan holda saqlanadi.', { parse_mode: 'HTML' });
+}
+
+async function onPassengers(ctx) {
+  await ctx.answerCbQuery('Yangilayapman…');
+  const user = await User.upsertFromCtx(ctx.from);
+  const acc = await Account.get(user.id);
+  const sec = Account.secrets(acc);
+  if (!sec || !sec.password) return ctx.reply('Avval hisobni ulang.');
+  const wait = await ctx.reply('⏳ Saytdan yo\'lovchilar ro\'yxatini olyapman…');
+  try {
+    const list = await booker.fetchPassengers(sec.email, sec.password);
+    await Account.setPassengers(user.id, list);
+    await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+    return ctx.reply(`✅ ${list.length} ta saqlangan yo'lovchi:\n${list.map((p) => `• ${esc(p.fio)}`).join('\n')}`, { parse_mode: 'HTML' });
+  } catch (e) {
+    await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+    return ctx.reply(`❌ ${e.message}`);
+  }
+}
+
+async function onDelete(ctx) {
+  await ctx.answerCbQuery();
+  const user = await User.upsertFromCtx(ctx.from);
+  await Account.remove(user.id);
+  return ctx.reply('🗑 Hisob, karta va yo\'lovchilar ma\'lumotlari o\'chirildi.');
+}
+
+/** Sozlash bosqichidagi matnlar */
+async function onText(ctx, next) {
+  const st = setup.get(ctx.from.id);
+  if (!st) return next();
+  const text = (ctx.message.text || '').trim();
+  const user = await User.upsertFromCtx(ctx.from);
+
+  if (st.step === 'email') {
+    if (!/^\S+@\S+\.\S+$/.test(text)) return ctx.reply('Pochta manzili noto\'g\'ri. Qayta yozing:');
+    st.email = text;
+    st.step = 'password';
+    return ctx.reply('🔑 Endi shu hisobning <b>parolini</b> yozing. Xabaringiz chatdan darhol o\'chiriladi, parol serverda shifrlangan holda saqlanadi.', { parse_mode: 'HTML' });
+  }
+  if (st.step === 'password') {
+    ctx.deleteMessage().catch(() => {});
+    setup.delete(ctx.from.id);
+    const wait = await ctx.reply('⏳ Saytga kirib ko\'ryapman va saqlangan yo\'lovchilarni olyapman…');
+    try {
+      const list = await booker.fetchPassengers(st.email, text);
+      await Account.setLogin(user.id, st.email, text, list);
+      await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+      await ctx.reply(`✅ Hisob ulandi: ${esc(st.email)}\n\n👥 Saqlangan yo'lovchilar (${list.length}):\n${list.map((p) => `• ${esc(p.fio)}`).join('\n') || '—'}${list.length ? '' : '\n\nSaytdagi «Mening sayohatdagi hamrohlarim» bo\'limiga yo\'lovchi qo\'shing, keyin ro\'yxatni yangilang.'}`, { parse_mode: 'HTML' });
+      return show(ctx);
+    } catch (e) {
+      await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+      return ctx.reply(`❌ ${e.message}\n\nQayta urinish uchun «🤖 Avto-xarid» → «Sayt hisobini ulash».`);
+    }
+  }
+  if (st.step === 'card') {
+    ctx.deleteMessage().catch(() => {});
+    const digits = text.replace(/\D/g, '');
+    if (!/^(8600|9860|5614|6262|4|5)\d+$/.test(digits) || digits.length !== 16) {
+      return ctx.reply('Karta raqami noto\'g\'ri (16 ta raqam bo\'lishi kerak). Qayta yozing:');
+    }
+    st.card = digits;
+    st.step = 'expiry';
+    return ctx.reply('📅 Kartaning <b>amal qilish muddatini</b> yozing, masalan: <code>12/29</code>', { parse_mode: 'HTML' });
+  }
+  if (st.step === 'expiry') {
+    ctx.deleteMessage().catch(() => {});
+    const m = text.match(/^(\d{1,2})\s*[/.-]?\s*(\d{2})$/);
+    if (!m || Number(m[1]) < 1 || Number(m[1]) > 12) return ctx.reply('Muddat noto\'g\'ri. Masalan: 12/29');
+    setup.delete(ctx.from.id);
+    await Account.setCard(user.id, st.card, `${m[1].padStart(2, '0')}/${m[2]}`);
+    await ctx.reply('✅ Karta ulandi.');
+    return show(ctx);
+  }
+  return next();
+}
+
+module.exports = { BTN_AUTO, show, onLogin, onCard, onPassengers, onDelete, onText };
