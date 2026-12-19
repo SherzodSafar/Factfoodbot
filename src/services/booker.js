@@ -134,32 +134,63 @@ async function telegramLogin(page, phone, notify) {
   }
   if (notify) await notify();
 
-  // Foydalanuvchi Telegramda tasdiqlashini kutamiz (2 daqiqagacha)
+  // Foydalanuvchi Telegramda tasdiqlashini kutamiz (2 daqiqagacha).
+  // return_to rejimida Telegram oynasi saytga qaytadi va kirish o'sha oynada yakunlanadi.
+  const urls = [];
   const until = Date.now() + 120_000;
-  while (Date.now() < until && !popup.isClosed()) {
-    const acceptBtn = popup.locator('button, a').filter({ hasText: /^(accept|qabul|принять|kirish|log in)$/i }).first();
-    if (await acceptBtn.isVisible().catch(() => false)) await acceptBtn.click().catch(() => {});
-    if (!/\/auth\/login/.test(page.url())) break;
+  let loggedPage = null;
+  while (Date.now() < until) {
+    if (!popup.isClosed()) {
+      const pu = popup.url();
+      if (!urls.length || urls[urls.length - 1] !== pu.split('?')[0]) urls.push(pu.split('?')[0]);
+      const acceptBtn = popup.locator('button, a').filter({ hasText: /^(accept|qabul qilish|принять|log in|kirish)$/i }).first();
+      if (/oauth\.telegram\.org/.test(pu) && await acceptBtn.isVisible().catch(() => false)) await acceptBtn.click().catch(() => {});
+      if (/uzrailpass\.uz/.test(pu) && !/\/auth\/login/.test(pu)) {
+        await sleep(3000);
+        if (!/\/auth\/login/.test(popup.url())) { loggedPage = popup; break; }
+      }
+    }
+    if (!/\/auth\/login/.test(page.url())) { loggedPage = page; break; }
+    if (popup.isClosed()) {
+      // oyna yopildi — asosiy sahifa kirishni tugatishini biroz kutamiz
+      const ok = await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 15_000 }).then(() => true).catch(() => false);
+      if (ok) loggedPage = page;
+      break;
+    }
     await sleep(2000);
   }
-  const ok = await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 20_000 }).then(() => true).catch(() => false);
-  if (!popup.isClosed()) await popup.close().catch(() => {});
-  if (!ok) throw await fail(Date.now() >= until ? 'Telegramda tasdiqlash 2 daqiqa ichida kelmadi' : 'Telegram orqali saytga kirib bo\'lmadi');
+  if (!loggedPage) {
+    let shot = null;
+    if (!popup.isClosed()) { try { shot = await popup.screenshot({ type: 'jpeg', quality: 60 }); } catch (e) { /* */ } }
+    const err = await fail(Date.now() >= until ? 'Telegramda tasdiqlash 2 daqiqa ichida kelmadi' : 'Telegram orqali saytga kirib bo\'lmadi');
+    err.apiLog = `${err.apiLog ? `${err.apiLog}\n` : ''}Telegram oynasi: ${urls.join(' → ') || '—'}${popup.isClosed() ? ' (yopildi)' : ''}`;
+    if (shot) err.screenshot2 = shot;
+    if (!popup.isClosed()) await popup.close().catch(() => {});
+    throw err;
+  }
   page.off('response', onResp);
+  if (loggedPage !== page) {
+    await page.close().catch(() => {});
+  } else if (!popup.isClosed()) {
+    await popup.close().catch(() => {});
+  }
   await sleep(1000);
+  return loggedPage;
 }
 
+/** Kirish; kirilgan sahifani qaytaradi (Telegram rejimida bu boshqa oyna bo'lishi mumkin) */
 async function doLogin(page, auth, notify) {
   if (auth.tgPhone) return telegramLogin(page, auth.tgPhone, notify);
-  return login(page, auth.email, auth.password);
+  await login(page, auth.email, auth.password);
+  return page;
 }
 
 /** Saqlangan yo'lovchilar ("Mening sayohatdagi hamrohlarim") ro'yxati */
 async function fetchPassengers(auth, notify) {
   return scraper.runExclusive(async () => {
-    const page = await scraper.newPage();
+    let page = await scraper.newPage();
     try {
-      await doLogin(page, auth, notify);
+      page = await doLogin(page, auth, notify);
       await page.goto(`${BASE}/uz/cabinet/passengers`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
       await page.locator('table tbody tr').first().waitFor({ state: 'attached', timeout: 20_000 }).catch(() => {});
       await sleep(800);
@@ -265,10 +296,11 @@ async function choosePassenger(page, index, fio) {
  */
 async function startPurchase({ auth, notify, card, expiry, watch, train, className, passengers }) {
   return scraper.runExclusive(async () => {
-    const page = await scraper.newPage();
+    let page = await scraper.newPage();
     scraper.hold();
     try {
-      await doLogin(page, auth, notify);
+      page = await doLogin(page, auth, notify);
+      page.setDefaultTimeout(20_000);
       await scraper.searchOnPage(page, watch.fromCity, watch.toCity, watch.date);
 
       // Poyezdni tanlash

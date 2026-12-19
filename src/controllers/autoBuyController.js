@@ -125,6 +125,7 @@ async function onText(ctx, next) {
     } catch (e) {
       await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
       if (e.screenshot) await ctx.replyWithPhoto({ source: e.screenshot }, { caption: 'Sayt shu holatda qoldi' }).catch(() => {});
+      if (e.screenshot2) await ctx.replyWithPhoto({ source: e.screenshot2 }, { caption: 'Telegram kirish oynasi' }).catch(() => {});
       return ctx.reply(`❌ ${e.message}${e.apiLog ? `\n\n🔎 Sayt javoblari:\n${e.apiLog}` : ''}`);
     }
   }
