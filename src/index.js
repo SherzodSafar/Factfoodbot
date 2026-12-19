@@ -40,6 +40,16 @@ async function main() {
   // Ishga tushganda bir marta sinov qidiruvi — saytdan o'qish ishlayotganini logda ko'rsatadi
   const me = await bot.telegram.getMe().catch(() => null);
   if (me) console.log(`Bot: @${me.username}`);
+  // Tarmoq diagnostikasi: sayt serverdan ochiladimi?
+  for (const u of ['https://eticket.uzrailpass.uz/uz/home', 'https://eticket.railway.uz/', 'https://railway.uz/']) {
+    const t = Date.now();
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(20_000), redirect: 'manual' });
+      console.log(`[net] ${u} -> HTTP ${r.status} (${Date.now() - t}ms)`);
+    } catch (e) {
+      console.log(`[net] ${u} -> XATO ${e.cause ? e.cause.code || e.cause.message : e.message} (${Date.now() - t}ms)`);
+    }
+  }
   setTimeout(async () => {
     const { addDays, todayStr } = require('./utils/date');
     const d = addDays(todayStr(), 3);
