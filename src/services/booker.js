@@ -116,8 +116,24 @@ async function telegramLogin(page, phone, notify) {
   const popupPromise = page.context().waitForEvent('page', { timeout: 20_000 });
   await frame.locator('button, a, .tgme_widget_login_button').first().click({ timeout: 15_000 });
   let popup;
-  try { popup = await popupPromise; } catch (e) { throw await fail('Telegram kirish oynasi ochilmadi'); }
+  try { popup = await popupPromise; } catch (e) { throw await fail('Telegram kirish oynasi ochilmadi (tugma bosilmadi)'); }
+  const early = [];
+  popup.on('framenavigated', (f) => { if (f === popup.mainFrame()) early.push(f.url().split('?')[0]); });
+  popup.on('close', () => early.push('(yopildi)'));
   await popup.waitForLoadState('domcontentloaded').catch(() => {});
+  let earlyText = '';
+  let earlyShot = null;
+  try {
+    earlyText = (await popup.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 200);
+    earlyShot = await popup.screenshot({ type: 'jpeg', quality: 60 });
+  } catch (e) { /* */ }
+  console.log('[tg-login] popup:', popup.isClosed() ? 'closed' : popup.url().split('?')[0], '|', earlyText);
+  if (popup.isClosed()) {
+    const err = await fail('Telegram kirish oynasi ochilishi bilan yopildi');
+    err.apiLog = `${err.apiLog ? `${err.apiLog}\n` : ''}Oyna: ${early.join(' → ') || '—'}\nMatn: ${earlyText || '—'}`;
+    if (earlyShot) err.screenshot2 = earlyShot;
+    throw err;
+  }
   await sleep(1500);
 
   const digits = String(phone).replace(/\D/g, '');
@@ -163,8 +179,8 @@ async function telegramLogin(page, phone, notify) {
     let shot = null;
     if (!popup.isClosed()) { try { shot = await popup.screenshot({ type: 'jpeg', quality: 60 }); } catch (e) { /* */ } }
     const err = await fail(Date.now() >= until ? 'Telegramda tasdiqlash 2 daqiqa ichida kelmadi' : 'Telegram orqali saytga kirib bo\'lmadi');
-    err.apiLog = `${err.apiLog ? `${err.apiLog}\n` : ''}Telegram oynasi: ${urls.join(' → ') || '—'}${popup.isClosed() ? ' (yopildi)' : ''}`;
-    if (shot) err.screenshot2 = shot;
+    err.apiLog = `${err.apiLog ? `${err.apiLog}\n` : ''}Telegram oynasi: ${[...early, ...urls].join(' → ') || '—'}\nMatn: ${earlyText || '—'}`;
+    err.screenshot2 = shot || earlyShot;
     if (!popup.isClosed()) await popup.close().catch(() => {});
     throw err;
   }
