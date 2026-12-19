@@ -61,22 +61,12 @@ async function login(page, loginId, password) {
       .find((x) => /^\s*kirish\s*$/i.test(x.innerText || '') && x.offsetParent !== null);
     return b && !b.disabled;
   }, null, { timeout: 10_000 }).catch(() => {});
-  // Haqiqiy sichqoncha bilan bosish (reCAPTCHA odam harakatini kutadi)
-  const kirish = page.locator('button[type=submit]').filter({ hasText: /kirish/i }).first();
-  const box = await kirish.boundingBox().catch(() => null);
-  if (box) {
-    await page.mouse.move(box.x + box.width / 2 - 30, box.y + box.height / 2 - 20, { steps: 8 });
-    await sleep(200);
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 80 });
-  } else {
-    await kirish.click().catch(() => {});
-  }
-  let ok = await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 15_000 }).then(() => true).catch(() => false);
-  if (!ok) {
-    // ikkinchi urinish: Enter tugmasi
-    await pw.press('Enter').catch(() => {});
-    ok = await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 15_000 }).then(() => true).catch(() => false);
-  }
+  await page.evaluate(() => {
+    const b = [...document.querySelectorAll('button[type=submit], button')]
+      .find((x) => /^\s*kirish\s*$/i.test(x.innerText || '') && x.offsetParent !== null);
+    if (b) b.click();
+  });
+  const ok = await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 20_000 }).then(() => true).catch(() => false);
   page.off('response', onResp);
   try {
     if (!ok) throw new Error('login-timeout');

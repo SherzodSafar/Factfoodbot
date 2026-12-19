@@ -32,7 +32,18 @@ function statusText(acc) {
       : 'Avto-xarid uchun hisob va kartani ulang.');
 }
 
+const ENABLED = process.env.AUTOBUY_ENABLED === '1';
+
 async function show(ctx) {
+  if (!ENABLED) {
+    const user = await User.upsertFromCtx(ctx.from);
+    const acc = await Account.get(user.id);
+    return ctx.reply(
+      '🤖 <b>Avtomatik xarid o\'chirilgan.</b>\n\nSayt (eticket.uzrailpass.uz) hisobga kirishni Google reCAPTCHA bilan himoyalaydi va serverdagi avtomatik kirishni rad etadi. Bu himoyani chetlab o\'tmaymiz.\n\nBot joy chiqishi bilan darhol xabar beradi — chiptani saytdan o\'zingiz olasiz.'
+        + (acc ? '\n\nOldin kiritilgan hisob/karta ma\'lumotlarini o\'chirish uchun pastdagi tugmani bosing.' : ''),
+      { parse_mode: 'HTML', ...(acc ? Markup.inlineKeyboard([[Markup.button.callback('🗑 Ma\'lumotlarni o\'chirish', 'ab_del')]]) : {}) },
+    );
+  }
   if (!crypto.available()) return ctx.reply('Avto-xarid hozircha sozlanmagan (server kaliti yo\'q).');
   const user = await User.upsertFromCtx(ctx.from);
   const acc = await Account.get(user.id);
@@ -132,4 +143,4 @@ async function onText(ctx, next) {
   return next();
 }
 
-module.exports = { BTN_AUTO, show, onLogin, onCard, onPassengers, onDelete, onText };
+module.exports = { ENABLED, BTN_AUTO, show, onLogin, onCard, onPassengers, onDelete, onText };

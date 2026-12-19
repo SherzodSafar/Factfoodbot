@@ -46,6 +46,7 @@ async function cancelPending(bot, tgId, reason) {
 
 /** Monitor chaqiradi: mos joy bor va kuzatuvda avto-xarid yoqilgan */
 async function maybeBuy(bot, watch, matched) {
+  if (process.env.AUTOBUY_ENABLED !== '1') return;
   const tgId = String(watch.user.telegramId);
   if (!watch.autoBuy || busy.has(tgId) || pendingSms.has(tgId)) return;
   if (watch.lastBuyTryAt && Date.now() - new Date(watch.lastBuyTryAt).getTime() < RETRY_MS) return;

@@ -257,7 +257,7 @@ async function onClassesDone(ctx) {
   if (!dr || !dr.trainType) return ctx.answerCbQuery('Qaytadan boshlang');
   dr.carClass = dr.classes && dr.classes.length ? dr.classes.join(',') : 'ANY';
   await ctx.answerCbQuery();
-  const acc = await Account.get(dr.userId);
+  const acc = process.env.AUTOBUY_ENABLED === '1' ? await Account.get(dr.userId) : null;
   if (Account.ready(acc)) {
     dr.step = 'autobuy';
     dr.savedPassengers = acc.passengers;
