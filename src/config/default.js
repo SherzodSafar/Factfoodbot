@@ -15,6 +15,9 @@ module.exports = {
   // Necha kun oldinga chipta qidirish mumkin
   MAX_DAYS_AHEAD: num(process.env.MAX_DAYS_AHEAD, 60),
 
+  // O'zbekiston IP'li proksi: http://login:parol@host:port (yoki socks5://...)
+  PROXY_URL: process.env.PROXY_URL || null,
+
   SITE_URL: process.env.SITE_URL || 'https://eticket.uzrailpass.uz/uz/home',
   TZ: 'Asia/Tashkent',
 

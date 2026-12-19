@@ -8,21 +8,47 @@ const { chromium } = require('playwright');
 const config = require('../config/default');
 const { MONTHS_UZ, parts } = require('../utils/date');
 
-let browser = null;
+let context = null; // doimiy brauzer profili (sayt fayllari keshda saqlanadi → trafik kam)
 let queue = Promise.resolve();
 
-async function getBrowser() {
-  if (browser && browser.isConnected()) return browser;
-  browser = await chromium.launch({
+function proxyOption() {
+  if (!config.PROXY_URL) return undefined;
+  const u = new URL(config.PROXY_URL);
+  return {
+    server: `${u.protocol}//${u.hostname}:${u.port}`,
+    username: u.username ? decodeURIComponent(u.username) : undefined,
+    password: u.password ? decodeURIComponent(u.password) : undefined,
+  };
+}
+
+async function getContext() {
+  if (context) return context;
+  context = await chromium.launchPersistentContext('/tmp/pw-profile', {
     headless: true,
     executablePath: process.env.CHROME_PATH || undefined,
+    proxy: proxyOption(),
+    locale: 'uz-UZ',
+    timezoneId: config.TZ,
+    viewport: { width: 1366, height: 900 },
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     args: [
       '--no-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled',
       '--disable-gpu', '--no-zygote', '--disable-extensions', '--js-flags=--max-old-space-size=192',
     ],
   });
-  browser.on('disconnected', () => { browser = null; });
-  return browser;
+  context.on('close', () => { context = null; });
+  await context.addInitScript(() => {
+    try { localStorage.setItem('cookie_consent_accepted', 'true'); } catch (e) { /* */ }
+  });
+  // Xotira va trafikni tejash: rasm, shrift, video va reklama/analitika yuklanmaydi
+  await context.route('**/*', (route) => {
+    const req = route.request();
+    const type = req.resourceType();
+    if (['image', 'font', 'media'].includes(type)) return route.abort();
+    if (/google-analytics|googletagmanager|facebook|doubleclick|stripe|gsi\/client/.test(req.url())) return route.abort();
+    return route.continue();
+  });
+  return context;
 }
 
 const norm = (s) => String(s || '')
@@ -153,25 +179,9 @@ async function readTrains(page) {
 }
 
 async function doSearch(from, to, dateStr) {
-  const b = await getBrowser();
-  const context = await b.newContext({
-    locale: 'uz-UZ',
-    timezoneId: config.TZ,
-    viewport: { width: 1366, height: 900 },
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  });
-  await context.addInitScript(() => {
-    try { localStorage.setItem('cookie_consent_accepted', 'true'); } catch (e) { /* */ }
-  });
-  // Xotirani tejash: rasm, shrift, video va reklama/analitika yuklanmaydi
-  await context.route('**/*', (route) => {
-    const req = route.request();
-    const type = req.resourceType();
-    if (['image', 'font', 'media'].includes(type)) return route.abort();
-    if (/google-analytics|googletagmanager|facebook|doubleclick|stripe/.test(req.url())) return route.abort();
-    return route.continue();
-  });
-  const page = await context.newPage();
+  const ctx = await getContext();
+  for (const pg of ctx.pages()) await pg.close().catch(() => {});
+  const page = await ctx.newPage();
   page.setDefaultTimeout(20_000);
   try {
     await page.goto(config.SITE_URL, { waitUntil: 'domcontentloaded', timeout: 45_000 });
@@ -204,7 +214,8 @@ async function doSearch(from, to, dateStr) {
     try { screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (e) { /* */ }
     return { ok: false, error: err.message, screenshot };
   } finally {
-    await context.close().catch(() => {});
+    await page.close().catch(() => {});
+    await ctx.clearCookies().catch(() => {});
   }
 }
 
@@ -223,16 +234,16 @@ function searchTrains(from, to, dateStr) {
     pending -= 1;
     // Ish bo'lmasa brauzerni yopamiz (bepul serverda xotira kam)
     if (pending === 0) {
-      idleTimer = setTimeout(() => { if (pending === 0) close(); }, 60_000);
+      idleTimer = setTimeout(() => { if (pending === 0) close(); }, 10 * 60_000);
     }
   });
   return run;
 }
 
 async function close() {
-  const b = browser;
-  browser = null;
-  if (b) await b.close().catch(() => {});
+  const c = context;
+  context = null;
+  if (c) await c.close().catch(() => {});
 }
 
 module.exports = { searchTrains, close, norm };
