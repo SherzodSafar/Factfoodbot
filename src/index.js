@@ -42,16 +42,20 @@ async function main() {
   if (me) console.log(`Bot: @${me.username}`);
   setTimeout(async () => {
     const { addDays, todayStr } = require('./utils/date');
-    const d = addDays(todayStr(), 3);
-    const t0 = Date.now();
-    const r = await scraper.searchTrains('Toshkent', 'Samarqand', d);
-    if (r.ok) {
-      const free = r.trains.filter((t) => !t.soldOut).length;
-      console.log(`[self-test] OK ${d}: ${r.trains.length} ta poyezd, ${free} tasida joy bor (${Math.round((Date.now() - t0) / 1000)}s)`);
-      if (r.trains[0]) console.log('[self-test] namuna:', JSON.stringify(r.trains.find((t) => !t.soldOut) || r.trains[0]));
-      await monitor.sendAdmin(bot, `✅ Bot temir yo'l saytiga muvaffaqiyatli ulandi.\nSinov: Toshkent → Samarqand, ${d}: ${r.trains.length} ta poyezd topildi.`);
-    } else {
-      console.log(`[self-test] XATO: ${r.error}`);
+    // SELFTEST="Toshkent|Urganch|2026-12-28,2026-12-29" — ixtiyoriy sinov qidiruvi
+    const spec = (process.env.SELFTEST || `Toshkent|Samarqand|${addDays(todayStr(), 3)}`).split('|');
+    for (const d of spec[2].split(',')) {
+      const t0 = Date.now();
+      // eslint-disable-next-line no-await-in-loop
+      const r = await scraper.searchTrains(spec[0], spec[1], d);
+      if (r.ok) {
+        console.log(`[self-test] OK ${spec[0]}→${spec[1]} ${d}: ${r.trains.length} ta poyezd (${Math.round((Date.now() - t0) / 1000)}s)`);
+        for (const t of r.trains) {
+          console.log(`[self-test] ${d} ${t.depTime}→${t.arrTime} ${t.brand} ${t.number} | ${t.soldOut ? 'joy yo\'q' : t.classes.map((c) => `${c.name}:${c.seats}:${c.price}`).join(', ')}`);
+        }
+      } else {
+        console.log(`[self-test] XATO ${d}: ${r.error}`);
+      }
     }
   }, 20_000);
   await bot.launch({ dropPendingUpdates: true }, () => console.log('🤖 Bot ishga tushdi'));
