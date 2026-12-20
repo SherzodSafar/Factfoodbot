@@ -232,15 +232,17 @@ async function telegramLogin(page, phone, notify) {
     // Qaysi oynada kirish bajarilganini tekshiramiz
     if (await accountLabel(page)) { loggedPage = page; break; }
     if (!popup.isClosed() && /uzrailpass\.uz/.test(popup.url()) && await accountLabel(popup)) { loggedPage = popup; break; }
-    if (popup.isClosed()) {
-      // Oyna yopildi — asosiy sahifa token olgan bo'lishi mumkin: bosh sahifani ochib tekshiramiz
-      await sleep(2000);
-      if (/\/auth\/login/.test(page.url())) {
-        await page.goto(`${BASE}/uz/home`, { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {});
-        await sleep(2500);
+    const authOk = /auth\/register\/telegram → 2|users\/get → 2/.test(apiLog.join('\n'));
+    if (popup.isClosed() || authOk) {
+      // Sayt tokenni oldi yoki oyna yopildi — sahifa to'liq yuklanguncha (30 s gacha) kutamiz
+      for (let k = 0; k < 15 && !loggedPage; k += 1) {
+        await sleep(2000);
+        if (await accountLabel(page)) { loggedPage = page; break; }
+        if (k === 2 || k === 8) {
+          await page.goto(`${BASE}/uz/home`, { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {});
+        }
       }
-      if (await accountLabel(page)) loggedPage = page;
-      break;
+      if (loggedPage || popup.isClosed()) break;
     }
     await sleep(2000);
   }
