@@ -394,18 +394,21 @@ async function pickSeats(page, count) {
     await sleep(700);
     const picked = [];
     for (let k = 0; k < count; k += 1) {
-      const num = await page.evaluate((already) => {
-        const free = [...document.querySelectorAll('button.seat-list__item')].filter((b) => {
+      const found = await page.evaluate((already) => {
+        const all = [...document.querySelectorAll('button.seat-list__item')];
+        const idx = all.findIndex((b) => {
           const n = b.innerText.trim();
-          if (already.includes(n) || b.disabled) return false;
+          if (already.includes(n) || b.disabled || b.offsetParent === null) return false;
           if (/disabled|inactive|busy/i.test(b.className)) return false;
           return Number(getComputedStyle(b).opacity) > 0.7;
         });
-        if (!free.length) return null;
-        free[0].click();
-        return free[0].innerText.trim();
+        return idx < 0 ? null : { idx, num: all[idx].innerText.trim() };
       }, picked);
-      if (!num) break;
+      if (!found) break;
+      const num = found.num;
+      // Haqiqiy sichqoncha bosishi (Angular tanlovni shunda qabul qiladi)
+      await page.locator('button.seat-list__item').nth(found.idx).click({ timeout: 10_000 })
+        .catch(() => page.evaluate((i) => document.querySelectorAll('button.seat-list__item')[i].click(), found.idx));
       picked.push(num);
       await sleep(500);
     }
@@ -504,8 +507,14 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
 
       const { wagon, seats } = await pickSeats(page, passengers.length);
       console.log('[purchase] tanlangan joylar', wagon, seats.join(','));
-      await clickText(page, /^Davom etish$/i);
-      const formOk = await page.locator('ng-select').first().waitFor({ timeout: 25_000 }).then(() => true).catch(() => false);
+      const contBtn = page.getByRole('button', { name: /^\s*Davom etish\s*$/i }).last();
+      if (await contBtn.isVisible().catch(() => false)) await contBtn.click({ timeout: 10_000 });
+      else await clickText(page, /^Davom etish$/i);
+      let formOk = await page.locator('ng-select').first().waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
+      if (!formOk) {
+        await clickText(page, /^Davom etish$/i).catch(() => {});
+        formOk = await page.locator('ng-select').first().waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
+      }
       if (!formOk) {
         const info = await page.evaluate(() => {
           const vis = (x) => x.offsetParent !== null && (x.innerText || '').trim();
