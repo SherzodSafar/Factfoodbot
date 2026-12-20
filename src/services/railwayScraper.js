@@ -40,7 +40,9 @@ async function launchContext() {
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     args: [
       '--no-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled',
-      '--disable-gpu', '--no-zygote', '--disable-extensions', '--js-flags=--max-old-space-size=192',
+      '--disable-gpu', '--no-zygote', '--disable-extensions', '--js-flags=--max-old-space-size=160',
+      '--renderer-process-limit=2', '--disable-site-isolation-trials', '--disable-features=site-per-process,Translate,BackForwardCache',
+      '--disable-background-networking', '--disable-component-update', '--mute-audio',
     ],
   });
   context.on('close', () => { context = null; });
@@ -224,6 +226,7 @@ async function searchOnPage(page, from, to, dateStr) {
     (r) => /handbook\/trains\/list/.test(r.url()) && r.request().method() === 'POST',
     { timeout: 40_000 },
   );
+  respPromise.catch(() => {});
   await page.getByRole('button', { name: /^Izlash$/i }).first().click();
   const resp = await respPromise;
   if (resp.status() >= 400) throw new Error(`Sayt javobi: HTTP ${resp.status()}`);
@@ -256,6 +259,7 @@ async function switchDateOnResults(page, dateStr) {
     (r) => /handbook\/trains\/list/.test(r.url()) && r.request().method() === 'POST',
     { timeout: 30_000 },
   );
+  respPromise.catch(() => {});
   await page.locator(`li[data-pw-tab="${idx}"]`).click();
   const resp = await respPromise;
   if (resp.status() >= 400) throw new Error(`Sayt javobi: HTTP ${resp.status()}`);
@@ -281,7 +285,7 @@ async function newPage() {
 }
 
 // Iliq sahifalar: har biri oxirgi yo'nalishni eslaydi (sana almashtirish tez)
-const CONCURRENCY = Math.max(1, Number(process.env.SEARCH_CONCURRENCY) || 2);
+const CONCURRENCY = Math.max(1, Number(process.env.SEARCH_CONCURRENCY) || 1);
 const slots = Array.from({ length: CONCURRENCY }, () => ({ page: null, route: null, busy: false }));
 
 function pickSlot(route) {

@@ -120,11 +120,12 @@ async function telegramLogin(page, phone, notify) {
 
   await page.goto(`${BASE}/uz/auth/login`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   const frameEl = page.locator('iframe[src*="oauth.telegram.org"]').first();
-  await frameEl.waitFor({ state: 'attached', timeout: 30_000 });
+  await frameEl.waitFor({ state: 'attached', timeout: 45_000 });
   await sleep(1500);
   const frame = page.frameLocator('iframe[src*="oauth.telegram.org"]');
-  const popupPromise = page.context().waitForEvent('page', { timeout: 20_000 });
-  await frame.locator('button, a, .tgme_widget_login_button').first().click({ timeout: 15_000 });
+  const popupPromise = page.context().waitForEvent('page', { timeout: 60_000 });
+  popupPromise.catch(() => {});
+  await frame.locator('button, a, .tgme_widget_login_button').first().click({ timeout: 45_000 });
   let popup;
   try { popup = await popupPromise; } catch (e) { throw await fail('Telegram kirish oynasi ochilmadi (tugma bosilmadi)'); }
   const early = [];
@@ -396,6 +397,7 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
 
       // Bron
       const reserveResp = page.waitForResponse((r) => /universal-orders\/reserve/.test(r.url()), { timeout: 40_000 });
+      reserveResp.catch(() => {});
       await clickText(page, /^Joylarni band qilish$/i);
       const rr = await reserveResp;
       let orderId = '';
@@ -428,6 +430,7 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
       await page.keyboard.type(expiry.replace(/\D/g, ''), { delay: 60 });
       await sleep(500);
       const createCard = page.waitForResponse((r) => /payme\/create-card/.test(r.url()), { timeout: 30_000 });
+      createCard.catch(() => {});
       await clickText(page, /^To.lash$/i);
       const cc = await createCard.catch(() => null);
       const smsBox = page.getByRole('textbox', { name: /SMS/i }).first();

@@ -15,12 +15,11 @@ function startHttp() {
   }).listen(port, () => console.log(`HTTP ${port}-portda`));
 
   // Bepul tarifda servis 15 daqiqa so'rovsiz qolsa uxlab qoladi — o'zimizni uyg'oq ushlaymiz
-  const url = process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL;
-  if (url) {
-    setInterval(() => {
-      fetch(`${url}/health`).catch(() => {});
-    }, 10 * 60_000);
-  }
+  const url = process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || 'https://poyezd-kuzatuv-bot.onrender.com';
+  setInterval(() => {
+    fetch(`${url}/health`, { signal: AbortSignal.timeout(20_000) })
+      .catch((e) => console.error('[keepalive]', e.message));
+  }, 4 * 60_000);
 }
 
 async function main() {
@@ -94,6 +93,14 @@ async function shutdown(signal) {
   await prisma.$disconnect();
   process.exit(0);
 }
+
+// Kutilmagan xato butun botni to'xtatib qo'ymasin
+process.on('unhandledRejection', (e) => console.error('[unhandledRejection]', e && e.message ? e.message.split('\n')[0] : e));
+process.on('uncaughtException', (e) => console.error('[uncaughtException]', e && e.message ? e.message.split('\n')[0] : e));
+setInterval(() => {
+  const m = process.memoryUsage();
+  console.log(`[mem] node ${Math.round(m.rss / 1048576)} MB`);
+}, 15 * 60_000);
 
 process.once('SIGINT', () => shutdown('SIGINT'));
 process.once('SIGTERM', () => shutdown('SIGTERM'));
