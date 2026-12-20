@@ -155,4 +155,38 @@ async function handleSms(ctx, next) {
   );
 }
 
-module.exports = { maybeBuy, handleSms, pendingSms };
+// Sayt sessiyasini har 8 daqiqada yangilab turish — xarid paytida Telegram tasdig'i so'ralmasligi uchun
+const prisma = require('../database/connection');
+const lostNotified = new Set();
+function startKeepalive(bot) {
+  if (process.env.AUTOBUY_ENABLED !== '1') return;
+  const tick = async () => {
+    const accs = await prisma.account.findMany({ where: { sessionEnc: { not: null } }, include: { user: true } }).catch(() => []);
+    for (const acc of accs) {
+      const tgId = String(acc.user.telegramId);
+      if (busy.has(tgId) || pendingSms.has(tgId)) continue;
+      const sec = Account.secrets(acc);
+      // eslint-disable-next-line no-await-in-loop
+      const ok = await booker.refreshSession({ session: sec.session, onSession: (snap) => Account.setSession(acc.userId, snap) }).catch(() => null);
+      console.log('[session] yangilash', ok ? 'OK' : (ok === false ? 'eskirgan' : 'xato'));
+      if (ok === false) {
+        // ikkinchi urinish
+        // eslint-disable-next-line no-await-in-loop
+        const again = await booker.refreshSession({ session: sec.session, onSession: (snap) => Account.setSession(acc.userId, snap) }).catch(() => null);
+        if (again) continue;
+        // eslint-disable-next-line no-await-in-loop
+        await Account.setSession(acc.userId, null).catch(() => {});
+        if (!lostNotified.has(tgId)) {
+          lostNotified.add(tgId);
+          // eslint-disable-next-line no-await-in-loop
+          await bot.telegram.sendMessage(tgId, '🔐 Saytdagi kirish muddati tugadi. Avto-xarid ishlashi uchun «🤖 Avto-xarid» → «Hisobni qayta ulash» ni bosing.').catch(() => {});
+        }
+      } else if (ok) {
+        lostNotified.delete(tgId);
+      }
+    }
+  };
+  setInterval(() => { tick().catch((e) => console.error('[session] keepalive', e.message)); }, 8 * 60_000);
+}
+
+module.exports = { maybeBuy, handleSms, pendingSms, startKeepalive };

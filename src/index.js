@@ -50,6 +50,7 @@ async function main() {
     .catch((e) => console.error('menu button xato:', e.message));
 
   monitor.start(bot);
+  require('./services/autoBuy').startKeepalive(bot);
 
   // Ishga tushganda bir marta sinov qidiruvi — saytdan o'qish ishlayotganini logda ko'rsatadi
   const me = await bot.telegram.getMe().catch(() => null);

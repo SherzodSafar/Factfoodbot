@@ -315,6 +315,11 @@ async function doLogin(page, auth, notify) {
     console.log('[session] saqlangan kirish holati', ok ? 'ishladi' : 'eskirgan');
     if (ok) {
       page.accountLabel = await accountLabel(page);
+      // tokenlar yangilangan bo'lishi mumkin — yangi holatni saqlaymiz
+      if (auth.onSession) {
+        const snap = await snapshotSession(page).catch(() => null);
+        if (snap) await auth.onSession(snap).catch(() => {});
+      }
       return page;
     }
     if (auth.onSession) await auth.onSession(null).catch(() => {});
@@ -641,4 +646,22 @@ async function closeSession(session) {
   scraper.release();
 }
 
-module.exports = { fetchPassengers, startPurchase, confirmSms, closeSession, _login: login };
+/** Saqlangan sessiyani tiriltirib turish (sayt tokenlari eskirmasligi uchun). true — hali kirilgan */
+async function refreshSession(auth) {
+  if (!auth || !auth.session) return false;
+  return scraper.runExclusive(async () => {
+    const page = await scraper.newPage();
+    try {
+      const ok = await restoreSession(page, auth.session).catch(() => false);
+      if (ok && auth.onSession) {
+        const snap = await snapshotSession(page).catch(() => null);
+        if (snap) await auth.onSession(snap).catch(() => {});
+      }
+      return ok;
+    } finally {
+      await page.close().catch(() => {});
+    }
+  });
+}
+
+module.exports = { refreshSession, fetchPassengers, startPurchase, confirmSms, closeSession, _login: login };
