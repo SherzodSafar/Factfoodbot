@@ -457,12 +457,15 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
   return scraper.runExclusive(async () => {
     let page = await scraper.newPage();
     scraper.hold();
+    let step = 'saytga kirish';
     try {
       page = await doLogin(page, auth, notify);
+      step = 'poyezdlarni qidirish';
       page.setDefaultTimeout(20_000);
       await scraper.searchOnPage(page, watch.fromCity, watch.toCity, watch.date);
 
       // Poyezdni tanlash
+      step = 'poyezdni tanlash';
       const clicked = await page.evaluate(({ number, dep }) => {
         const li = [...document.querySelectorAll('.trains__direction--forward li.direction__item')]
           .find((l) => l.innerText.includes(number) && l.innerText.includes(dep));
@@ -474,7 +477,16 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
         return true;
       }, { number: train.number, dep: train.depTime });
       if (!clicked) throw new Error('Poyezd ro\'yxatda topilmadi (joylar tugagan bo\'lishi mumkin)');
-      await page.waitForURL(/cars-page/, { timeout: 25_000 });
+      let onCars = await page.waitForURL(/cars-page/, { timeout: 12_000 }).then(() => true).catch(() => false);
+      if (!onCars) {
+        // zaxira: haqiqiy sichqoncha bosishi
+        const li = page.locator('.trains__direction--forward li.direction__item')
+          .filter({ hasText: train.number }).filter({ hasText: train.depTime }).first();
+        await li.getByText(/Poyezdni tanlash/i).first().click({ timeout: 10_000 }).catch(() => {});
+        onCars = await page.waitForURL(/cars-page/, { timeout: 20_000 }).then(() => true).catch(() => false);
+      }
+      if (!onCars) throw new Error('vagonlar sahifasi ochilmadi');
+      step = 'vagon va joy tanlash';
       await page.locator('.car-types__card').first().waitFor({ timeout: 20_000 });
       await sleep(800);
 
@@ -501,6 +513,7 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
       }
 
       // Bron
+      step = 'joylarni band qilish';
       const reserveResp = page.waitForResponse((r) => /universal-orders\/reserve/.test(r.url()), { timeout: 40_000 });
       reserveResp.catch(() => {});
       await clickText(page, /^Joylarni band qilish$/i);
@@ -508,7 +521,8 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
       let orderId = '';
       try { orderId = (JSON.stringify(await rr.json()).match(/UO[0-9A-Z]{8,}/) || [''])[0]; } catch (e) { /* */ }
       if (rr.status() >= 400) throw new Error(`Bron qilinmadi (HTTP ${rr.status()})`);
-      await page.waitForURL(/confirm-page/, { timeout: 25_000 });
+      step = 'bronni tasdiqlash sahifasi';
+      await page.waitForURL(/confirm-page/, { timeout: 40_000 });
       const expiresAt = new Date(Date.now() + 11 * 60_000);
       await sleep(1200);
 
@@ -522,8 +536,10 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
         if (cb && !cb.checked) (cb.closest('label') || cb).click();
       });
       await sleep(500);
+      step = 'to\'lov sahifasiga o\'tish';
       await clickText(page, /so.m to.lash/i);
-      await page.waitForURL(/pages\/payment/, { timeout: 25_000 });
+      await page.waitForURL(/pages\/payment/, { timeout: 40_000 });
+      step = 'kartani kiritish';
       await sleep(1200);
 
       // Karta
@@ -563,9 +579,13 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
         },
       };
     } catch (e) {
+      const err = new Error(`${step}: ${String(e.message || e).split('\n')[0].replace(/=+.*$/, '').trim()}`);
+      try { err.screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (x) { /* */ }
+      err.url = page.url();
+      console.error('[purchase] xato', err.message, err.url);
       await page.close().catch(() => {});
       scraper.release();
-      throw e;
+      throw err;
     }
   });
 }

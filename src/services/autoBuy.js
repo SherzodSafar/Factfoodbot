@@ -94,6 +94,9 @@ async function maybeBuy(bot, watch, matched) {
     } else {
       loginFails.delete(tgId);
     }
+    if (e.screenshot) {
+      await bot.telegram.sendPhoto(tgId, { source: e.screenshot }, { caption: `Xato paytidagi sahifa${e.url ? `: ${e.url.replace(/^https?:\/\/[^/]+/, '')}` : ''}` }).catch(() => {});
+    }
     await bot.telegram.sendMessage(
       tgId,
       `⚠️ Avto-xarid amalga oshmadi: ${esc(e.message)}\n\n${watchTitle(watch)}\n\nKuzatishda davom etaman, ${Math.round(RETRY_MS / 60000)} daqiqadan keyin yana urinaman.`,
