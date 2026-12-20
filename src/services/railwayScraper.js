@@ -254,9 +254,14 @@ async function doSearch(from, to, dateStr) {
     const trains = await searchOnPage(page, from, to, dateStr);
     return { ok: true, trains };
   } catch (err) {
+    // Proksi (uydagi telefon) orqali ulanib bo'lmadi — bu sayt xatosi emas, telefon aloqasi
+    if (/ERR_SOCKS|ERR_PROXY|ERR_TUNNEL|ERR_CONNECTION_RESET|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED/.test(err.message)) {
+      tailscale.reselect().catch(() => {});
+      return { ok: false, offline: true, error: 'telefon orqali internetga ulanib bo\'lmadi' };
+    }
     let screenshot = null;
     try { screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (e) { /* */ }
-    return { ok: false, error: err.message, screenshot };
+    return { ok: false, error: err.message.split('\n')[0], screenshot };
   } finally {
     await page.close().catch(() => {});
   }

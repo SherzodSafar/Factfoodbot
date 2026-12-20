@@ -57,4 +57,19 @@ async function ensureExitNode() {
   return { ok: true, name: pick.HostName };
 }
 
-module.exports = { enabled, ensureExitNode, current: () => currentExit };
+/** Aloqa uzilganda exit node ni qayta o'rnatish (o'chirib-yoqish) */
+let lastReselect = 0;
+async function reselect() {
+  if (!enabled() || Date.now() - lastReselect < 5 * 60_000) return;
+  lastReselect = Date.now();
+  try {
+    await ts(['set', '--exit-node=']);
+    await new Promise((r) => setTimeout(r, 2000));
+    await ensureExitNode();
+    console.log('[tailscale] exit node qayta o\'rnatildi');
+  } catch (e) {
+    console.error('[tailscale] reselect xato:', e.message);
+  }
+}
+
+module.exports = { enabled, ensureExitNode, reselect, current: () => currentExit };

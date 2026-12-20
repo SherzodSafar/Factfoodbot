@@ -44,7 +44,7 @@ let phoneOffline = false;
 async function phoneState(bot, offline, error) {
   if (offline && !phoneOffline) {
     phoneOffline = true;
-    await sendAdmin(bot, `📵 Uydagi telefon bilan aloqa yo'q — kuzatuv vaqtincha to'xtadi.\nSabab: ${error}\n\nTelefon yoqilganini, Wi-Fi'ga ulanganini va Tailscale ishlayotganini tekshiring.`);
+    await sendAdmin(bot, `📵 Uydagi telefon orqali saytga ulanib bo'lmayapti — kuzatuv vaqtincha to'xtadi.\nSabab: ${error}\n\nTekshiring: telefon uyda Wi-Fi'ga ulanganmi (mobil internetda sekin/uzilib qoladi), Tailscale ilovasi ochiqmi va «Run as exit node» yoqilganmi. Aloqa tiklanishi bilan kuzatuv o'zi davom etadi va sizga xabar beraman.`);
   } else if (!offline && phoneOffline) {
     phoneOffline = false;
     await sendAdmin(bot, '✅ Telefon bilan aloqa tiklandi — kuzatuv davom etmoqda.');
