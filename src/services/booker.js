@@ -140,6 +140,20 @@ async function telegramLogin(page, phone, notify) {
   } catch (e) { /* */ }
   console.log('[tg-login] popup:', popup.isClosed() ? 'closed' : popup.url().split('?')[0], '|', earlyText);
   if (popup.isClosed()) {
+    // Telegram avvalgi tasdiqni eslab qolgan bo'lsa, oyna darhol yopiladi va kirish asosiy sahifada yakunlanadi
+    for (let k = 0; k < 6; k += 1) {
+      await sleep(2000);
+      if (await accountLabel(page)) break;
+      if (k === 2 && /\/auth\/login/.test(page.url())) {
+        await page.goto(`${BASE}/uz/home`, { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {});
+      }
+    }
+    if (await accountLabel(page)) {
+      page.off('response', onResp);
+      page.accountLabel = await accountLabel(page);
+      console.log('[tg-login] OK (avtomatik tasdiq), hisob:', page.accountLabel);
+      return page;
+    }
     const err = await fail('Telegram kirish oynasi ochilishi bilan yopildi');
     err.apiLog = `${err.apiLog ? `${err.apiLog}\n` : ''}Oyna: ${early.join(' → ') || '—'}\nMatn: ${earlyText || '—'}`;
     if (earlyShot) err.screenshot2 = earlyShot;
