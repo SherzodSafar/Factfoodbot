@@ -503,8 +503,18 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
       await sleep(1200);
 
       const { wagon, seats } = await pickSeats(page, passengers.length);
+      console.log('[purchase] tanlangan joylar', wagon, seats.join(','));
       await clickText(page, /^Davom etish$/i);
-      await page.locator('ng-select').first().waitFor({ timeout: 25_000 });
+      const formOk = await page.locator('ng-select').first().waitFor({ timeout: 25_000 }).then(() => true).catch(() => false);
+      if (!formOk) {
+        const info = await page.evaluate(() => {
+          const vis = (x) => x.offsetParent !== null && (x.innerText || '').trim();
+          const modal = [...document.querySelectorAll('.modal, [role=dialog], .toast, [class*=alert], [class*=error], [class*=warning]')].filter(vis).map((x) => x.innerText.trim().slice(0, 150));
+          const btn = [...document.querySelectorAll('button')].find((x) => /Davom etish/i.test(x.innerText));
+          return `${modal.join(' | ') || 'xabar yo\'q'}; Davom etish: ${btn ? (btn.disabled ? 'o\'chiq' : 'faol') : 'yo\'q'}`;
+        }).catch(() => '');
+        throw new Error(`yo'lovchi formasi ochilmadi (joylar: ${seats.join(',')}; ${info})`);
+      }
       await sleep(1000);
 
       for (let i = 0; i < passengers.length; i += 1) {
