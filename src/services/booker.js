@@ -146,7 +146,19 @@ async function telegramLogin(page, phone, notify) {
     }
     await phoneInput.fill('');
     await phoneInput.type(digits.slice(-9), { delay: 40 });
-    await popup.locator('button[type=submit], .button-item, #login-form button').first().click().catch(() => {});
+    await sleep(400);
+    // Faqat "Davom etish / Next" — "Bekor qilish" ni bosmaslik kerak
+    const nextBtn = popup.locator('button, a, .button-item').filter({ hasText: /davom etish|^next$|далее|продолжить/i }).first();
+    if (await nextBtn.isVisible().catch(() => false)) {
+      await nextBtn.click().catch(() => {});
+    } else {
+      await phoneInput.press('Enter').catch(() => {});
+    }
+    await sleep(2000);
+    try {
+      earlyText = (await popup.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 200);
+    } catch (e) { /* */ }
+    console.log('[tg-login] after phone:', earlyText);
   }
   if (notify) await notify();
 
@@ -159,7 +171,7 @@ async function telegramLogin(page, phone, notify) {
     if (!popup.isClosed()) {
       const pu = popup.url();
       if (!urls.length || urls[urls.length - 1] !== pu.split('?')[0]) urls.push(pu.split('?')[0]);
-      const acceptBtn = popup.locator('button, a').filter({ hasText: /^(accept|qabul qilish|принять|log in|kirish)$/i }).first();
+      const acceptBtn = popup.locator('button, a, .button-item').filter({ hasText: /^\s*(accept|qabul qilish|принять|log in|kirish)\s*$/i }).first();
       if (/oauth\.telegram\.org/.test(pu) && await acceptBtn.isVisible().catch(() => false)) await acceptBtn.click().catch(() => {});
       if (/uzrailpass\.uz/.test(pu) && !/\/auth\/login/.test(pu)) {
         await sleep(3000);
