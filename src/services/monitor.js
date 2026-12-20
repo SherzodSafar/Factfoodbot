@@ -113,10 +113,11 @@ async function runCycle(bot) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(w);
     }
-    for (const list of groups.values()) {
-      // eslint-disable-next-line no-await-in-loop
-      await checkGroup(bot, list).catch((e) => console.error('[monitor] group error', e));
-    }
+    // Bir yo'nalishdagi sanalar ketma-ket (sana almashtirish tez), guruhlar parallel
+    const ordered = [...groups.values()].sort((x, y) => `${x[0].fromCity}|${x[0].toCity}|${x[0].date}`.localeCompare(`${y[0].fromCity}|${y[0].toCity}|${y[0].date}`));
+    const t0 = Date.now();
+    await Promise.all(ordered.map((list) => checkGroup(bot, list).catch((e) => console.error('[monitor] group error', e))));
+    if (ordered.length) console.log(`[monitor] ${ordered.length} ta yo'nalish/sana ${Math.round((Date.now() - t0) / 1000)}s da tekshirildi`);
   } catch (e) {
     console.error('[monitor] cycle error', e);
   } finally {

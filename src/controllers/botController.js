@@ -357,7 +357,7 @@ async function onConfirm(ctx) {
   await safeEdit(ctx, `✅ Kuzatuv #${watch.id} saqlandi!\n\n${watchTitle(watch)}\n\n⏳ Hozirgi holatni tekshiryapman…`);
 
   // Darhol bir marta tekshirib, hozirgi holatni aytamiz
-  const res = await searchTrains(watch.fromCity, watch.toCity, watch.date);
+  const res = await searchTrains(watch.fromCity, watch.toCity, watch.date, { priority: true });
   if (!res.ok) {
     return ctx.reply(`Hozir saytdan javob olinmadi, lekin kuzatuv ishlayapti — har ${config.CHECK_INTERVAL_MIN} daqiqada qayta urinaman.`, mainMenu());
   }
@@ -405,7 +405,7 @@ async function onCheckNow(ctx) {
   if (!w || !w.active) return ctx.answerCbQuery('Topilmadi');
   await ctx.answerCbQuery('Tekshiryapman…');
   const wait = await ctx.reply('⏳ Saytni tekshiryapman, biroz kuting…');
-  const res = await searchTrains(w.fromCity, w.toCity, w.date);
+  const res = await searchTrains(w.fromCity, w.toCity, w.date, { priority: true });
   await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
   if (!res.ok) return ctx.reply(res.offline ? 'Hozir tekshirib bo\'lmadi: bot ulanadigan uydagi telefon oflayn. Ulanishi bilan kuzatuv davom etadi.' : 'Sayt hozir javob bermadi. Birozdan keyin qayta urinib ko\'ring.');
   const matched = matchTrains(w, res.trains);

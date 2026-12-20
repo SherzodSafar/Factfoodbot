@@ -10,7 +10,6 @@ const { MONTHS_UZ, parts } = require('../utils/date');
 const tailscale = require('./tailscale');
 
 let context = null; // doimiy brauzer profili (sayt fayllari keshda saqlanadi → trafik kam)
-let queue = Promise.resolve();
 
 function proxyOption() {
   if (!config.PROXY_URL) return undefined;
@@ -22,8 +21,15 @@ function proxyOption() {
   };
 }
 
+let launching = null;
 async function getContext() {
   if (context) return context;
+  if (launching) return launching;
+  launching = launchContext().finally(() => { launching = null; });
+  return launching;
+}
+
+async function launchContext() {
   context = await chromium.launchPersistentContext('/tmp/pw-profile', {
     headless: true,
     executablePath: process.env.CHROME_PATH || undefined,
@@ -73,7 +79,7 @@ async function clickCity(page, city) {
     return true;
   }, city);
   if (!ok) throw new Error(`Saytda "${city}" shahar tugmasi topilmadi`);
-  await sleep(500);
+  await sleep(250);
 }
 
 async function pickDate(page, dateStr) {
@@ -198,7 +204,7 @@ async function routeLabels(page) {
 async function searchOnPage(page, from, to, dateStr) {
   await page.goto(config.SITE_URL, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   await page.getByRole('button', { name: /^Izlash$/i }).first().waitFor({ state: 'visible', timeout: 30_000 });
-  await sleep(1000);
+  await sleep(500);
 
   // Sayt shahar tugmalarini navbat bilan "Qayerdan" va "Qayerga" ga qo'yadi
   await clickCity(page, from);
@@ -226,7 +232,38 @@ async function searchOnPage(page, from, to, dateStr) {
     page.locator('li.direction__item').first().waitFor({ state: 'attached', timeout: 15_000 }),
     page.getByText(/topilmadi|mavjud emas|poyezdlar yo.q/i).first().waitFor({ timeout: 15_000 }),
   ]).catch(() => {});
-  await sleep(1200);
+  await sleep(600);
+  return readTrains(page);
+}
+
+/**
+ * Natijalar sahifasi ochiq va yo'nalish bir xil bo'lsa — saytni qayta ochmasdan,
+ * sahifadagi sana tugmasini ("Chor 23 dek") bosib, faqat yangi ro'yxatni olamiz.
+ */
+async function switchDateOnResults(page, dateStr) {
+  if (!/trains-page/.test(page.url())) return null;
+  const { d } = parts(dateStr);
+  const idx = await page.evaluate((day) => {
+    const tabs = [...document.querySelectorAll('li')]
+      .filter((l) => l.offsetParent !== null && /^[A-Za-zʻ'‘’]+\s+\d{1,2}\s+[a-zʻ'‘’]+$/i.test(l.innerText.trim()));
+    const i = tabs.findIndex((l) => Number((l.innerText.match(/\d{1,2}/) || [])[0]) === day);
+    if (i < 0) return -1;
+    tabs.forEach((t, k) => t.setAttribute('data-pw-tab', String(k)));
+    return i;
+  }, d);
+  if (idx < 0) return null;
+  const respPromise = page.waitForResponse(
+    (r) => /handbook\/trains\/list/.test(r.url()) && r.request().method() === 'POST',
+    { timeout: 30_000 },
+  );
+  await page.locator(`li[data-pw-tab="${idx}"]`).click();
+  const resp = await respPromise;
+  if (resp.status() >= 400) throw new Error(`Sayt javobi: HTTP ${resp.status()}`);
+  await Promise.race([
+    page.locator('li.direction__item').first().waitFor({ state: 'attached', timeout: 10_000 }),
+    page.getByText(/topilmadi|mavjud emas|poyezdlar yo.q/i).first().waitFor({ timeout: 10_000 }),
+  ]).catch(() => {});
+  await sleep(600);
   return readTrains(page);
 }
 
@@ -243,60 +280,112 @@ async function newPage() {
   return page;
 }
 
-async function doSearch(from, to, dateStr) {
-  let page;
+// Iliq sahifalar: har biri oxirgi yo'nalishni eslaydi (sana almashtirish tez)
+const CONCURRENCY = Math.max(1, Number(process.env.SEARCH_CONCURRENCY) || 2);
+const slots = Array.from({ length: CONCURRENCY }, () => ({ page: null, route: null, busy: false }));
+
+function pickSlot(route) {
+  const free = slots.filter((x) => !x.busy);
+  return free.find((x) => x.route === route && x.page && !x.page.isClosed()) || free[0];
+}
+
+async function doSearch(slot, from, to, dateStr) {
+  const route = `${from}|${to}`;
   try {
-    page = await newPage();
+    if (!slot.page || slot.page.isClosed()) {
+      slot.page = await newPage();
+      slot.route = null;
+    }
   } catch (e) {
     return { ok: false, offline: !!e.offline, error: e.message };
   }
+  const page = slot.page;
   try {
-    const trains = await searchOnPage(page, from, to, dateStr);
+    let trains = null;
+    if (slot.route === route) trains = await switchDateOnResults(page, dateStr).catch(() => null);
+    if (!trains) {
+      slot.route = null;
+      trains = await searchOnPage(page, from, to, dateStr);
+      slot.route = route;
+    }
     return { ok: true, trains };
   } catch (err) {
-    // Proksi (uydagi telefon) orqali ulanib bo'lmadi — bu sayt xatosi emas, telefon aloqasi
+    slot.route = null;
     if (/ERR_SOCKS|ERR_PROXY|ERR_TUNNEL|ERR_CONNECTION_RESET|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED/.test(err.message)) {
       tailscale.reselect().catch(() => {});
+      await page.close().catch(() => {});
+      slot.page = null;
       return { ok: false, offline: true, error: 'telefon orqali internetga ulanib bo\'lmadi' };
     }
     let screenshot = null;
     try { screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (e) { /* */ }
-    return { ok: false, error: err.message.split('\n')[0], screenshot };
-  } finally {
     await page.close().catch(() => {});
+    slot.page = null;
+    return { ok: false, error: err.message.split('\n')[0], screenshot };
   }
 }
 
-/**
- * Qidiruvlar navbat bilan, bittadan bajariladi (server va saytni ortiqcha yuklamaslik uchun).
- * Natija: { ok: true, trains: [...] } yoki { ok: false, error, screenshot }
- */
+// Ustuvorlikli navbat: foydalanuvchi so'rovi (priority) oldinga o'tadi
+const tasks = [];
 let pending = 0;
 let idleTimer = null;
 let holds = 0; // ochiq turgan bron sahifalari (SMS kutilmoqda) — brauzerni yopmaslik uchun
+let exclusive = Promise.resolve(); // bron/kirish kabi uzun ishlar uchun alohida navbat
 
-/** Brauzer bilan ishlaydigan har qanday vazifani navbat bilan bajaradi */
+function scheduleIdle() {
+  if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+  if (pending === 0 && holds === 0 && !tasks.length) {
+    idleTimer = setTimeout(() => {
+      if (pending === 0 && holds === 0 && !tasks.length) close();
+    }, 10 * 60_000);
+  }
+}
+
+function pump() {
+  while (tasks.length) {
+    const t = tasks[0];
+    const slot = pickSlot(t.route);
+    if (!slot) return;
+    tasks.shift();
+    slot.busy = true;
+    pending += 1;
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    doSearch(slot, t.from, t.to, t.date)
+      .then(t.resolve, (e) => t.resolve({ ok: false, error: e.message }))
+      .finally(() => {
+        slot.busy = false;
+        pending -= 1;
+        pump();
+        scheduleIdle();
+      });
+  }
+}
+
+function searchTrains(from, to, dateStr, opts = {}) {
+  return new Promise((resolve) => {
+    const t = { from, to, date: dateStr, route: `${from}|${to}`, resolve };
+    if (opts.priority) tasks.unshift(t); else tasks.push(t);
+    pump();
+  });
+}
+
+/** Bron/kirish kabi brauzer bilan ishlaydigan uzun vazifalar (qidiruvlar bilan parallel) */
 function runExclusive(fn) {
   pending += 1;
   if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-  const run = queue.then(fn);
-  queue = run.catch(() => {}).then(() => {
+  const run = exclusive.then(fn);
+  exclusive = run.catch(() => {}).then(() => {
     pending -= 1;
-    if (pending === 0 && holds === 0) {
-      idleTimer = setTimeout(() => { if (pending === 0 && holds === 0) close(); }, 10 * 60_000);
-    }
+    scheduleIdle();
   });
   return run;
 }
 
 function hold() { holds += 1; }
-function release() { holds = Math.max(0, holds - 1); }
-
-function searchTrains(from, to, dateStr) {
-  return runExclusive(() => doSearch(from, to, dateStr));
-}
+function release() { holds = Math.max(0, holds - 1); scheduleIdle(); }
 
 async function close() {
+  slots.forEach((x) => { x.page = null; x.route = null; });
   const c = context;
   context = null;
   if (c) await c.close().catch(() => {});
