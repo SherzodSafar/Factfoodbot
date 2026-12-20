@@ -6,6 +6,6 @@ if (!config.BOT_TOKEN) {
   process.exit(1);
 }
 
-const bot = new Telegraf(config.BOT_TOKEN, { handlerTimeout: 60_000 });
+const bot = new Telegraf(config.BOT_TOKEN, { handlerTimeout: 600_000 });
 
 module.exports = bot;

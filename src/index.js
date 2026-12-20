@@ -46,6 +46,9 @@ async function main() {
     { command: 'royxat', description: 'Mening kuzatuvlarim' },
     { command: 'help', description: 'Yordam' },
   ]).catch((e) => console.error('setMyCommands xato:', e.message));
+  // Eski loyihadan qolgan Mini App ("Buyurtma berish") tugmasini olib tashlash
+  await bot.telegram.setChatMenuButton({ menuButton: { type: 'commands' } })
+    .catch((e) => console.error('menu button xato:', e.message));
 
   monitor.start(bot);
 

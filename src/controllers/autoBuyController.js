@@ -89,10 +89,11 @@ async function onPassengers(ctx) {
     const list = await booker.fetchPassengers(sec, tgNotify(ctx));
     await Account.setPassengers(user.id, list);
     await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
-    return ctx.reply(`✅ ${list.length} ta saqlangan yo'lovchi:\n${list.map((p) => `• ${esc(p.fio)}`).join('\n')}`, { parse_mode: 'HTML' });
+    return ctx.reply(`👤 Saytdagi hisob: <b>${esc(list.account || '?')}</b>\n✅ ${list.length} ta saqlangan yo'lovchi:\n${list.map((p) => `• ${esc(p.fio)}`).join('\n') || '—'}`, { parse_mode: 'HTML' });
   } catch (e) {
     await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
-    return ctx.reply(`❌ ${e.message}`);
+    if (e.screenshot) await ctx.replyWithPhoto({ source: e.screenshot }).catch(() => {});
+    return ctx.reply(`❌ ${e.message}${e.apiLog ? `\n\n🔎 ${e.apiLog}` : ''}`);
   }
 }
 
@@ -120,7 +121,7 @@ async function onText(ctx, next) {
       const list = await booker.fetchPassengers({ tgPhone: phone }, tgNotify(ctx));
       await Account.setTelegramLogin(user.id, phone, list);
       await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
-      await ctx.reply(`✅ Telegram orqali saytga kirildi!\n\n👥 Saqlangan yo'lovchilar (${list.length}):\n${list.map((p) => `• ${esc(p.fio)}`).join('\n') || '—'}`, { parse_mode: 'HTML' });
+      await ctx.reply(`✅ Telegram orqali saytga kirildi!\n👤 Saytdagi hisob: <b>${esc(list.account || '?')}</b>\n\n👥 Saqlangan yo'lovchilar (${list.length}):\n${list.map((p) => `• ${esc(p.fio)}`).join('\n') || '—'}${list.length ? '' : '\n\nBu hisobda saqlangan yo\'lovchi yo\'q. Ehtimol, Telegram orqali kirilgan hisob siz pochta bilan ishlatadigan hisobdan boshqa. Saytda shu hisobga «Mening sayohatdagi hamrohlarim» bo\'limidan yo\'lovchilarni qo\'shing yoki saytdagi profil sozlamalarida Telegram\'ni asosiy hisobingizga ulang, keyin «Yo\'lovchilar ro\'yxatini yangilash» ni bosing.'}`, { parse_mode: 'HTML' });
       return show(ctx);
     } catch (e) {
       await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});

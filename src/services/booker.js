@@ -85,6 +85,16 @@ async function login(page, loginId, password) {
   await sleep(1000);
 }
 
+/** Sahifada hisobga kirilganmi va qaysi hisob (sarlavhadagi nom/pochta) */
+async function accountLabel(p) {
+  if (!p || p.isClosed()) return null;
+  return p.evaluate(() => {
+    const b = document.querySelector('button.account-menu__trigger');
+    if (!b || b.offsetParent === null) return null;
+    return b.innerText.replace(/\s+\d+\s*$/, '').replace(/\s+/g, ' ').trim() || 'hisob';
+  }).catch(() => null);
+}
+
 /**
  * Telegram orqali kirish: saytdagi "Telegram bilan kirish" tugmasi → oauth.telegram.org oynasi
  * → telefon raqam → foydalanuvchi Telegram ilovasida so'rovni O'ZI tasdiqlaydi.
@@ -173,16 +183,18 @@ async function telegramLogin(page, phone, notify) {
       if (!urls.length || urls[urls.length - 1] !== pu.split('?')[0]) urls.push(pu.split('?')[0]);
       const acceptBtn = popup.locator('button, a, .button-item').filter({ hasText: /^\s*(accept|qabul qilish|принять|log in|kirish)\s*$/i }).first();
       if (/oauth\.telegram\.org/.test(pu) && await acceptBtn.isVisible().catch(() => false)) await acceptBtn.click().catch(() => {});
-      if (/uzrailpass\.uz/.test(pu) && !/\/auth\/login/.test(pu)) {
-        await sleep(3000);
-        if (!/\/auth\/login/.test(popup.url())) { loggedPage = popup; break; }
-      }
     }
-    if (!/\/auth\/login/.test(page.url())) { loggedPage = page; break; }
+    // Qaysi oynada kirish bajarilganini tekshiramiz
+    if (await accountLabel(page)) { loggedPage = page; break; }
+    if (!popup.isClosed() && /uzrailpass\.uz/.test(popup.url()) && await accountLabel(popup)) { loggedPage = popup; break; }
     if (popup.isClosed()) {
-      // oyna yopildi — asosiy sahifa kirishni tugatishini biroz kutamiz
-      const ok = await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 15_000 }).then(() => true).catch(() => false);
-      if (ok) loggedPage = page;
+      // Oyna yopildi — asosiy sahifa token olgan bo'lishi mumkin: bosh sahifani ochib tekshiramiz
+      await sleep(2000);
+      if (/\/auth\/login/.test(page.url())) {
+        await page.goto(`${BASE}/uz/home`, { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {});
+        await sleep(2500);
+      }
+      if (await accountLabel(page)) loggedPage = page;
       break;
     }
     await sleep(2000);
@@ -202,6 +214,8 @@ async function telegramLogin(page, phone, notify) {
   } else if (!popup.isClosed()) {
     await popup.close().catch(() => {});
   }
+  loggedPage.accountLabel = await accountLabel(loggedPage);
+  console.log('[tg-login] OK, hisob:', loggedPage.accountLabel);
   await sleep(1000);
   return loggedPage;
 }
@@ -219,13 +233,24 @@ async function fetchPassengers(auth, notify) {
     let page = await scraper.newPage();
     try {
       page = await doLogin(page, auth, notify);
-      await page.goto(`${BASE}/uz/cabinet/passengers`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+      const label = page.accountLabel || await accountLabel(page);
+      // SPA ichida o'tish (sahifani qayta yuklamasdan) — kirish holati saqlanadi
+      await page.evaluate(() => {
+        const a = [...document.querySelectorAll('a')].find((x) => /cabinet\/passengers/.test(x.getAttribute('href') || ''));
+        if (a) a.click();
+      });
+      await page.waitForURL(/cabinet\/passengers/, { timeout: 8_000 }).catch(async () => {
+        await page.goto(`${BASE}/uz/cabinet/passengers`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+      });
       await page.locator('table tbody tr').first().waitFor({ state: 'attached', timeout: 20_000 }).catch(() => {});
       await sleep(800);
-      return await page.evaluate(() => [...document.querySelectorAll('table tbody tr')].map((tr) => {
+      const list = await page.evaluate(() => [...document.querySelectorAll('table tbody tr')].map((tr) => {
         const td = [...tr.querySelectorAll('td')].map((x) => x.innerText.trim());
         return { fio: td[0] || '', birth: td[1] || '', doc: (td[3] || '').replace(/^.*?:\s*/, '') };
       }).filter((p) => p.fio));
+      list.account = label;
+      if (!label) throw new Error('Kirish holati saqlanmadi (sahifa hisobni tanimadi)');
+      return list;
     } finally {
       await page.close().catch(() => {});
     }
