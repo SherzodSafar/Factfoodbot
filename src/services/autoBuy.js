@@ -14,6 +14,8 @@ const pendingSms = new Map();
 const busy = new Set();
 
 const RETRY_MS = 5 * 60_000;
+// Telegram tasdig'i kelmasa, har 5 daqiqada qayta so'rab bezovta qilmaslik uchun
+const loginFails = new Map();
 
 function pickOffer(watch, matched) {
   const need = (watch.buyFor || []).length || watch.passengers || 1;
@@ -55,6 +57,7 @@ async function maybeBuy(bot, watch, matched) {
 
   const acc = await Account.get(watch.userId);
   if (!Account.ready(acc)) return;
+  if (!acc.sessionEnc && (loginFails.get(tgId) || 0) >= 2) return;
   const sec = Account.secrets(acc);
   const passengers = watch.buyFor || [];
   if (!passengers.length) return;
@@ -70,7 +73,7 @@ async function maybeBuy(bot, watch, matched) {
   let session;
   try {
     session = await booker.startPurchase({
-      auth: sec,
+      auth: { ...sec, onSession: (snap) => Account.setSession(watch.userId, snap) },
       notify: sec.tgPhone ? () => bot.telegram.sendMessage(tgId, '📲 Saytga kirish uchun Telegram\'ingizga so\'rov yuborildi — «Confirm / Tasdiqlash» ni bosing (2 daqiqa).').catch(() => {}) : null,
       card: sec.card,
       expiry: sec.expiry,
@@ -81,6 +84,16 @@ async function maybeBuy(bot, watch, matched) {
     });
   } catch (e) {
     busy.delete(tgId);
+    if (/Telegram|kirib bo.lmadi|tasdiqlash/i.test(e.message)) {
+      const n = (loginFails.get(tgId) || 0) + 1;
+      loginFails.set(tgId, n);
+      if (n >= 2) {
+        await bot.telegram.sendMessage(tgId, '🔐 Saytga kirish ikki marta muvaffaqiyatsiz bo\'ldi. Bezovta qilmaslik uchun avto-xaridni to\'xtatdim. «🤖 Avto-xarid» → «Hisobni qayta ulash» orqali qayta ulang — shundan keyin avto-xarid o\'zi davom etadi.').catch(() => {});
+        return;
+      }
+    } else {
+      loginFails.delete(tgId);
+    }
     await bot.telegram.sendMessage(
       tgId,
       `⚠️ Avto-xarid amalga oshmadi: ${esc(e.message)}\n\n${watchTitle(watch)}\n\nKuzatishda davom etaman, ${Math.round(RETRY_MS / 60000)} daqiqadan keyin yana urinaman.`,
@@ -89,6 +102,7 @@ async function maybeBuy(bot, watch, matched) {
     return;
   }
 
+  loginFails.delete(tgId);
   const s = session.summary;
   const left = Math.max(1, Math.round((session.expiresAt - Date.now()) / 60000));
   await bot.telegram.sendMessage(

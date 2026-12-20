@@ -26,6 +26,7 @@ model Account {
   email       String?
   passwordEnc String?
   tgPhoneEnc  String? // Telegram orqali kirish uchun telefon (shifrlangan)
+  sessionEnc  String? // saytdagi kirish holati (sessionStorage/cookie), shifrlangan
   cardEnc     String? // "8600123412341234|12/29" shifrlangan
   cardMask    String? // ko'rsatish uchun: 8600 **** **** 1234
   passengers  Json? // [{ fio, birth, doc }]

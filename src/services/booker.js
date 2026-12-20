@@ -165,12 +165,42 @@ async function telegramLogin(page, phone, notify) {
   const phoneInput = popup.locator('#login-phone');
   if (await phoneInput.isVisible().catch(() => false)) {
     const code = popup.locator('#login-phone-code');
-    if (await code.isVisible().catch(() => false)) {
-      await code.fill('');
-      await code.type(`+${digits.slice(0, digits.length - 9) || '998'}`);
+    const hasCode = await code.isVisible().catch(() => false);
+    const cc = digits.slice(0, digits.length - 9) || '998';
+    const local = digits.slice(-9);
+    // Maska kursorni siljitib raqamlarni aralashtirib yubormasligi uchun
+    // qiymatni bir yo'la qo'yamiz va natijani tekshiramiz.
+    const readBack = async () => {
+      const c = hasCode ? (await code.inputValue().catch(() => '')) : '';
+      const p = await phoneInput.inputValue().catch(() => '');
+      return (c + p).replace(/\D/g, '');
+    };
+    let ok = false;
+    for (let attempt = 0; attempt < 3 && !ok; attempt += 1) {
+      if (hasCode) {
+        await code.fill(`+${cc}`);
+        await sleep(300);
+      }
+      await phoneInput.click().catch(() => {});
+      await phoneInput.fill('');
+      if (attempt === 0) await phoneInput.fill(local);
+      else {
+        // zaxira: har bir raqamni oxiriga yozish
+        for (const ch of local) {
+          await phoneInput.press('End').catch(() => {});
+          await phoneInput.press(ch);
+          await sleep(120);
+        }
+      }
+      await sleep(500);
+      const got = await readBack();
+      ok = got === digits || got.endsWith(local) && (!hasCode || got.startsWith(cc));
+      console.log('[tg-login] raqam tekshiruvi', ok ? 'to\'g\'ri' : `noto'g'ri (${got.slice(-4)})`);
     }
-    await phoneInput.fill('');
-    await phoneInput.type(digits.slice(-9), { delay: 40 });
+    if (!ok) {
+      const err = await fail('Telefon raqamini saytga to\'g\'ri kiritib bo\'lmadi — so\'rov yuborilmadi');
+      throw err;
+    }
     await sleep(400);
     // Faqat "Davom etish / Next" — "Bekor qilish" ni bosmaslik kerak
     const nextBtn = popup.locator('button, a, .button-item').filter({ hasText: /davom etish|^next$|далее|продолжить/i }).first();
@@ -236,10 +266,69 @@ async function telegramLogin(page, phone, notify) {
 }
 
 /** Kirish; kirilgan sahifani qaytaradi (Telegram rejimida bu boshqa oyna bo'lishi mumkin) */
+/** Kirilgan sahifadan kirish holatini olish (keyin Telegram tasdig'isiz tiklash uchun) */
+async function snapshotSession(page) {
+  const storage = await page.evaluate(() => {
+    const pick = (st) => {
+      const o = {};
+      for (let i = 0; i < st.length; i += 1) {
+        const k = st.key(i);
+        const v = st.getItem(k);
+        if (v && v.length < 20000 && !/trainsList|foundTrains|savedData/i.test(k)) o[k] = v;
+      }
+      return o;
+    };
+    return { ss: pick(sessionStorage), ls: pick(localStorage) };
+  });
+  const cookies = await page.context().cookies(BASE);
+  return { ...storage, cookies, savedAt: Date.now() };
+}
+
+/** Saqlangan kirish holatini yangi sahifaga tiklash; muvaffaqiyatli bo'lsa true */
+async function restoreSession(page, snap) {
+  if (!snap || !snap.ss) return false;
+  if (snap.cookies && snap.cookies.length) await page.context().addCookies(snap.cookies).catch(() => {});
+  await page.addInitScript(({ ss, ls, origin }) => {
+    if (location.origin !== origin) return;
+    try {
+      if (!sessionStorage.getItem('__restored')) {
+        Object.entries(ss || {}).forEach(([k, v]) => sessionStorage.setItem(k, v));
+        Object.entries(ls || {}).forEach(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); });
+        sessionStorage.setItem('__restored', '1');
+      }
+    } catch (e) { /* */ }
+  }, { ss: snap.ss, ls: snap.ls, origin: BASE });
+  await page.goto(`${BASE}/uz/home`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+  for (let k = 0; k < 8; k += 1) {
+    await sleep(1500);
+    if (await accountLabel(page)) return true;
+  }
+  return false;
+}
+
 async function doLogin(page, auth, notify) {
-  if (auth.tgPhone) return telegramLogin(page, auth.tgPhone, notify);
-  await login(page, auth.email, auth.password);
-  return page;
+  // 1) Saqlangan sessiya — Telegram tasdig'i kerak emas
+  if (auth.session) {
+    const ok = await restoreSession(page, auth.session).catch(() => false);
+    console.log('[session] saqlangan kirish holati', ok ? 'ishladi' : 'eskirgan');
+    if (ok) {
+      page.accountLabel = await accountLabel(page);
+      return page;
+    }
+    if (auth.onSession) await auth.onSession(null).catch(() => {});
+  }
+  // 2) To'liq kirish
+  let logged;
+  if (auth.tgPhone) logged = await telegramLogin(page, auth.tgPhone, notify);
+  else {
+    await login(page, auth.email, auth.password);
+    logged = page;
+  }
+  if (auth.onSession) {
+    const snap = await snapshotSession(logged).catch(() => null);
+    if (snap) await auth.onSession(snap).catch(() => {});
+  }
+  return logged;
 }
 
 /** Saqlangan yo'lovchilar ("Mening sayohatdagi hamrohlarim") ro'yxati */

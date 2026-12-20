@@ -26,6 +26,10 @@ function setPassengers(userId, passengers) {
   return upsert(userId, { passengers });
 }
 
+function setSession(userId, snapshot) {
+  return upsert(userId, { sessionEnc: snapshot ? encrypt(JSON.stringify(snapshot)) : null });
+}
+
 function remove(userId) {
   return prisma.account.deleteMany({ where: { userId } });
 }
@@ -38,6 +42,7 @@ function secrets(acc) {
     email: acc.email,
     password: decrypt(acc.passwordEnc),
     tgPhone: decrypt(acc.tgPhoneEnc),
+    session: (() => { try { return JSON.parse(decrypt(acc.sessionEnc) || 'null'); } catch (e) { return null; } })(),
     card,
     expiry,
   };
@@ -46,4 +51,4 @@ function secrets(acc) {
 const ready = (acc) => !!(acc && ((acc.email && acc.passwordEnc) || acc.tgPhoneEnc) && acc.cardEnc
   && Array.isArray(acc.passengers) && acc.passengers.length);
 
-module.exports = { get, setLogin, setTelegramLogin, setCard, setPassengers, remove, secrets, ready };
+module.exports = { get, setLogin, setTelegramLogin, setSession, setCard, setPassengers, remove, secrets, ready };

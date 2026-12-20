@@ -86,7 +86,7 @@ async function onPassengers(ctx) {
   if (!sec || !(sec.password || sec.tgPhone)) return ctx.reply('Avval hisobni ulang.');
   const wait = await ctx.reply('⏳ Saytdan yo\'lovchilar ro\'yxatini olyapman…');
   try {
-    const list = await booker.fetchPassengers(sec, tgNotify(ctx));
+    const list = await booker.fetchPassengers({ ...sec, onSession: (snap) => Account.setSession(user.id, snap) }, tgNotify(ctx));
     await Account.setPassengers(user.id, list);
     await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
     return ctx.reply(`👤 Saytdagi hisob: <b>${esc(list.account || '?')}</b>\n✅ ${list.length} ta saqlangan yo'lovchi:\n${list.map((p) => `• ${esc(p.fio)}`).join('\n') || '—'}`, { parse_mode: 'HTML' });
@@ -118,8 +118,10 @@ async function onText(ctx, next) {
     setup.delete(ctx.from.id);
     const wait = await ctx.reply('⏳ Saytdagi «Telegram bilan kirish» ni ochyapman…');
     try {
-      const list = await booker.fetchPassengers({ tgPhone: phone }, tgNotify(ctx));
+      let snapSaved = null;
+      const list = await booker.fetchPassengers({ tgPhone: phone, onSession: async (snap) => { snapSaved = snap; } }, tgNotify(ctx));
       await Account.setTelegramLogin(user.id, phone, list);
+      if (snapSaved) await Account.setSession(user.id, snapSaved);
       await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
       await ctx.reply(`✅ Telegram orqali saytga kirildi!\n👤 Saytdagi hisob: <b>${esc(list.account || '?')}</b>\n\n👥 Saqlangan yo'lovchilar (${list.length}):\n${list.map((p) => `• ${esc(p.fio)}`).join('\n') || '—'}${list.length ? '' : '\n\nBu hisobda saqlangan yo\'lovchi yo\'q. Ehtimol, Telegram orqali kirilgan hisob siz pochta bilan ishlatadigan hisobdan boshqa. Saytda shu hisobga «Mening sayohatdagi hamrohlarim» bo\'limidan yo\'lovchilarni qo\'shing yoki saytdagi profil sozlamalarida Telegram\'ni asosiy hisobingizga ulang, keyin «Yo\'lovchilar ro\'yxatini yangilash» ni bosing.'}`, { parse_mode: 'HTML' });
       return show(ctx);
@@ -145,8 +147,10 @@ async function onText(ctx, next) {
     setup.delete(ctx.from.id);
     const wait = await ctx.reply('⏳ Saytga kirib ko\'ryapman va saqlangan yo\'lovchilarni olyapman…');
     try {
-      const list = await booker.fetchPassengers(st.email, text);
+      let snapSaved = null;
+      const list = await booker.fetchPassengers({ email: st.email, password: text, onSession: async (snap) => { snapSaved = snap; } }, tgNotify(ctx));
       await Account.setLogin(user.id, st.email, text, list);
+      if (snapSaved) await Account.setSession(user.id, snapSaved);
       await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
       await ctx.reply(`✅ Hisob ulandi: ${esc(st.email)}\n\n👥 Saqlangan yo'lovchilar (${list.length}):\n${list.map((p) => `• ${esc(p.fio)}`).join('\n') || '—'}${list.length ? '' : '\n\nSaytdagi «Mening sayohatdagi hamrohlarim» bo\'limiga yo\'lovchi qo\'shing, keyin ro\'yxatni yangilang.'}`, { parse_mode: 'HTML' });
       return show(ctx);
