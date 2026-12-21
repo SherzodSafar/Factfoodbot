@@ -437,41 +437,96 @@ async function pickSeatsScheme(page, count) {
   const sx = page.getByText(/^\s*Sxema\s*$/i).first();
   if (await sx.isVisible().catch(() => false)) await sx.click({ timeout: 4000 }).catch(() => {});
   await sleep(700);
+  // Bo'sh joy elementlarini belgilab olamiz (data-pw-seat). Koordinata emas, element o'zi saqlanadi:
+  // sxema odatda ekrandan pastda turadi, shuning uchun bosishdan oldin uni ko'rinadigan joyga suramiz.
   const cands = await page.evaluate(() => {
-    const bad = /disabled|busy|occupied|sold|reserved|inactive|unavailable|taken|band/i;
+    const bad = /disabled|busy|occupied|sold|reserved|inactive|unavailable|taken|band|selected/i;
+    document.querySelectorAll('[data-pw-seat]').forEach((x) => x.removeAttribute('data-pw-seat'));
     const out = [];
-    const seen = new Set();
+    const seenNum = new Set();
+    let i = 0;
     for (const el of document.querySelectorAll('[class*=seat], [class*=place], svg g, svg text, button, [role=button]')) {
       const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (!/^\d{1,3}$/.test(txt)) continue;
-      const cls = (el.getAttribute('class') || '') + ' ' + ((el.parentElement && el.parentElement.getAttribute('class')) || '');
-      if (bad.test(cls) || el.getAttribute('aria-disabled') === 'true' || el.disabled) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 6 || r.height < 6) continue;
-      const st = getComputedStyle(el);
+      // SVG matn bo'lsa, bosiladigan ota elementni (g) olamiz
+      const target = el.tagName.toLowerCase() === 'text' && el.parentElement ? el.parentElement : el;
+      const cls = (target.getAttribute('class') || '') + ' ' + ((target.parentElement && target.parentElement.getAttribute('class')) || '');
+      const own = target.getAttribute('class') || '';
+      if (bad.test(own) || target.getAttribute('aria-disabled') === 'true' || target.disabled) continue;
+      if (bad.test(cls) && !/free|available|bo.sh/i.test(own)) continue;
+      const r = target.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) continue;
+      const st = getComputedStyle(target);
       if (st.pointerEvents === 'none' || Number(st.opacity) < 0.5) continue;
-      const key = `${Math.round(r.x)}:${Math.round(r.y)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ num: txt, x: r.x + r.width / 2, y: r.y + r.height / 2, cls: cls.trim().slice(0, 60), pointer: st.cursor === 'pointer' });
+      if (seenNum.has(txt)) continue;
+      seenNum.add(txt);
+      target.setAttribute('data-pw-seat', String(i));
+      out.push({ i, num: txt, cls: cls.trim().slice(0, 60), free: /free|available/i.test(own), pointer: st.cursor === 'pointer' });
+      i += 1;
     }
-    // avval "pointer" kursorlilar (bosiladiganlar)
-    return out.sort((a, b) => Number(b.pointer) - Number(a.pointer));
+    // avval aniq "free" belgili, keyin "pointer" kursorlilar
+    return out.sort((a, b) => (Number(b.free) - Number(a.free)) || (Number(b.pointer) - Number(a.pointer)));
   }).catch(() => []);
-  console.log('[purchase] sxemada nomzod joylar:', cands.length, cands.slice(0, 12).map((c) => `${c.num}:${c.cls || '-'}${c.pointer ? ':p' : ''}`).join(' '));
+  console.log('[purchase] sxemada nomzod joylar:', cands.length, cands.slice(0, 12).map((c) => `${c.num}:${c.cls || '-'}${c.free ? ':free' : ''}${c.pointer ? ':p' : ''}`).join(' '));
+
+  const isSelected = (i) => page.evaluate((k) => {
+    const el = document.querySelector(`[data-pw-seat="${k}"]`);
+    if (!el) return false;
+    const all = [el, ...el.querySelectorAll('*')];
+    return all.some((x) => /selected|active|chosen|checked/i.test(x.getAttribute('class') || ''));
+  }, i).catch(() => false);
+  const accepted = async (i, before) => (await continueEnabled(page)) || (await isSelected(i)) || (await selectedCount(page)) > before;
+
   const picked = [];
   for (const c of cands.slice(0, 25)) {
     if (picked.length >= count) break;
-    await page.mouse.move(c.x, c.y);
-    await page.mouse.click(c.x, c.y);
-    await sleep(500);
-    // joy qo'shilganini tekshirish: "Davom etish" faollashdi yoki tanlangan joylar soni oshdi
-    const en = await continueEnabled(page);
-    if (en && picked.length + 1 >= count) { picked.push(c.num); break; }
-    if (en) { picked.push(c.num); continue; }
+    const loc = page.locator(`[data-pw-seat="${c.i}"]`).first();
+    const before = await selectedCount(page);
+    let ok = false;
+    // 1) haqiqiy sichqoncha bosishi — element ko'rinadigan joyga surilgandan keyin
+    await loc.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+    await sleep(300);
+    const box = await loc.boundingBox().catch(() => null);
+    if (box) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await sleep(600);
+      ok = await accepted(c.i, before);
+    }
+    // 2) Playwright'ning o'z bosishi (ustida boshqa element bo'lsa ham)
+    if (!ok) {
+      await loc.click({ timeout: 4000, force: true }).catch(() => {});
+      await sleep(600);
+      ok = await accepted(c.i, before);
+    }
+    // 3) brauzer hodisasi elementning o'ziga va ichidagi shaklga (SVG <g> da .click() yo'q)
+    if (!ok) {
+      await page.evaluate((k) => {
+        const el = document.querySelector(`[data-pw-seat="${k}"]`);
+        if (!el) return;
+        const shape = el.querySelector('rect, path, circle, polygon, use') || el;
+        for (const t of [shape, el]) {
+          const r = t.getBoundingClientRect();
+          const o = { bubbles: true, cancelable: true, view: window, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
+          for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+            const Ev = type.startsWith('pointer') && window.PointerEvent ? PointerEvent : MouseEvent;
+            t.dispatchEvent(new Ev(type, o));
+          }
+        }
+      }, c.i).catch(() => {});
+      await sleep(700);
+      ok = await accepted(c.i, before);
+    }
+    console.log(`[purchase] sxemada ${c.num}-joy bosildi: ${ok ? 'qabul qilindi' : 'qabul qilinmadi'}`);
+    if (ok) picked.push(c.num);
   }
-  if (picked.length >= count && await continueEnabled(page)) return { wagon: '', seats: picked };
+  if (picked.length >= count) return { wagon: '', seats: picked };
   return null;
+}
+
+/** Sahifada tanlangan joylar soni (sxemada "selected" belgililar) */
+function selectedCount(page) {
+  return page.evaluate(() => document.querySelectorAll('svg [class*=selected], svg [class*=chosen], [class*=seat][class*=selected], [class*=place][class*=selected]').length).catch(() => 0);
 }
 
 async function pickSeats(page, count) {
