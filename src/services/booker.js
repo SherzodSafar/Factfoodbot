@@ -8,6 +8,7 @@
  */
 const config = require('../config/default');
 const scraper = require('./railwayScraper');
+const ai = require('./aiAgent');
 
 const { norm, sleep } = scraper;
 const BASE = new URL(config.SITE_URL).origin;
@@ -463,125 +464,146 @@ async function choosePassenger(page, index, fio) {
  * 1-bosqich: kirish → bron → to'lov sahifasi → karta → "To'lash" → SMS kutish.
  * Natija: { page, orderId, expiresAt, summary } — SMS kodi confirmSms() ga beriladi.
  */
-async function startPurchase({ auth, notify, card, expiry, watch, train, className, passengers, signal }) {
+async function startPurchase({ auth, notify, card, expiry, watch, train, className, passengers, signal, onAi }) {
   return scraper.runExclusive(async () => {
     if (signal && signal.cancelled) throw new Error('to\'xtatildi');
     let page = await scraper.newPage();
     if (signal) signal.page = page;
     scraper.hold();
     let step = 'saytga kirish';
+    let orderId = '';
+    let wagon = '';
+    let seats = [];
+    const stopIf = () => { if (signal && signal.cancelled) throw new Error('to\'xtatildi'); };
+    const aiLog = [];
+
+    /** Bosqich: avval kod bajaradi, eplay olmasa — sun'iy intellekt (Gemini) davom ettiradi */
+    const stage = async (name, scripted, goal, check, maxSteps = 12) => {
+      step = name;
+      stopIf();
+      try {
+        await scripted();
+        return;
+      } catch (e) {
+        stopIf();
+        if (!ai.enabled()) throw e;
+        const first = String(e.message || e).split('\n')[0];
+        console.log(`[purchase] ${name}: kod eplay olmadi (${first}) — sun'iy intellektga o'tyapman`);
+        if (onAi) await onAi(name).catch(() => {});
+        // Sayt kirish sahifasiga otib yuborgan bo'lsa — avval qayta kirish
+        if (/\/auth\/login/.test(page.url())) {
+          const r0 = await ai.assist(page,
+            'Saytga qayta kirish: Telegram tugmasini ("... sifatida hisobingizga kirish") bos. Telefon/parol maydonlariga yozma. Kirgandan keyin sahifa o\'zi qaytadi.',
+            async () => !/\/auth\/login/.test(page.url()), { maxSteps: 6, signal, log: (m) => { aiLog.push(m); console.log(m); } });
+          if (!r0.ok) throw new Error(`${first}; qayta kirib bo'lmadi: ${r0.reason}`);
+          await sleep(2500);
+        }
+        if (await check().catch(() => false)) return;
+        const r = await ai.assist(page, goal, check, { maxSteps, signal, log: (m) => { aiLog.push(m); console.log(m); } });
+        if (!r.ok) throw new Error(`${first}; sun'iy intellekt ham eplay olmadi: ${r.reason}`);
+        console.log(`[purchase] ${name}: sun'iy intellekt bajardi (${r.steps} qadam)`);
+      }
+    };
+
+    const onResp = async (r) => {
+      if (/universal-orders\/reserve/.test(r.url()) && r.status() < 400) {
+        try { orderId = (JSON.stringify(await r.json()).match(/UO[0-9A-Z]{8,}/) || [orderId])[0]; } catch (e) { /* */ }
+      }
+    };
     try {
       page = await doLogin(page, auth, notify);
-      if (signal) { signal.page = page; if (signal.cancelled) throw new Error('to\'xtatildi'); }
-      step = 'poyezdlarni qidirish';
+      if (signal) signal.page = page;
+      stopIf();
+      page.on('response', onResp);
       page.setDefaultTimeout(20_000);
+      step = 'poyezdlarni qidirish';
       await scraper.searchOnPage(page, watch.fromCity, watch.toCity, watch.date);
 
-      // Poyezdni tanlash
-      step = 'poyezdni tanlash';
-      const clicked = await page.evaluate(({ number, dep }) => {
-        const li = [...document.querySelectorAll('.trains__direction--forward li.direction__item')]
-          .find((l) => l.innerText.includes(number) && l.innerText.includes(dep));
-        if (!li) return false;
-        const b = [...li.querySelectorAll('button, a, div')]
-          .find((x) => /Poyezdni tanlash/i.test(x.innerText) && x.children.length < 3);
-        if (!b) return false;
-        b.click();
-        return true;
-      }, { number: train.number, dep: train.depTime });
-      if (!clicked) throw new Error('Poyezd ro\'yxatda topilmadi (joylar tugagan bo\'lishi mumkin)');
-      let onCars = await page.waitForURL(/cars-page/, { timeout: 12_000 }).then(() => true).catch(() => false);
-      if (!onCars) {
-        // zaxira: haqiqiy sichqoncha bosishi
-        const li = page.locator('.trains__direction--forward li.direction__item')
-          .filter({ hasText: train.number }).filter({ hasText: train.depTime }).first();
-        await li.getByText(/Poyezdni tanlash/i).first().click({ timeout: 10_000 }).catch(() => {});
-        onCars = await page.waitForURL(/cars-page/, { timeout: 20_000 }).then(() => true).catch(() => false);
-      }
-      if (!onCars) throw new Error('vagonlar sahifasi ochilmadi');
-      step = 'vagon va joy tanlash';
-      await page.locator('.car-types__card').first().waitFor({ timeout: 20_000 });
+      const onCars = async () => /cars-page/.test(page.url()) && (await page.locator('.car-types__card').count()) > 0;
+      await stage('poyezdni tanlash', async () => {
+        const clicked = await page.evaluate(({ number, dep }) => {
+          const li = [...document.querySelectorAll('.trains__direction--forward li.direction__item')]
+            .find((l) => l.innerText.includes(number) && l.innerText.includes(dep));
+          if (!li) return false;
+          const b = [...li.querySelectorAll('button, a, div')]
+            .find((x) => /Poyezdni tanlash/i.test(x.innerText) && x.children.length < 3);
+          if (!b) return false;
+          b.click();
+          return true;
+        }, { number: train.number, dep: train.depTime });
+        if (!clicked) throw new Error('Poyezd ro\'yxatda topilmadi (joylar tugagan bo\'lishi mumkin)');
+        let ok = await page.waitForURL(/cars-page/, { timeout: 12_000 }).then(() => true).catch(() => false);
+        if (!ok) {
+          const li = page.locator('.trains__direction--forward li.direction__item')
+            .filter({ hasText: train.number }).filter({ hasText: train.depTime }).first();
+          await li.getByText(/Poyezdni tanlash/i).first().click({ timeout: 10_000 }).catch(() => {});
+          ok = await page.waitForURL(/cars-page/, { timeout: 20_000 }).then(() => true).catch(() => false);
+        }
+        if (!ok) throw new Error('vagonlar sahifasi ochilmadi');
+        await page.locator('.car-types__card').first().waitFor({ timeout: 20_000 });
+      }, `"${train.brand} ${train.number}" poyezdini (jo'nash ${train.depTime}) topib, uning "Poyezdni tanlash" tugmasini bos. Maqsad — vagonlar sahifasi ochilishi.`, onCars);
       await sleep(800);
 
-      // Vagon turi
-      const typeOk = await page.evaluate((want) => {
-        const n = (s) => String(s || '').toLowerCase().replace(/[‘’ʻʼ`´]/g, "'").replace(/[^a-zа-я'0-9 ]/gi, ' ').replace(/\s+/g, ' ').trim();
-        const card = [...document.querySelectorAll('.car-types__card')]
-          .find((c) => n((c.querySelector('.car-type') || c).innerText).includes(n(want)));
-        if (!card) return false;
-        card.click();
-        return true;
-      }, className);
-      if (!typeOk) throw new Error(`"${className}" vagon turi topilmadi`);
-      await sleep(1200);
-
-      const { wagon, seats } = await pickSeats(page, passengers.length);
-      console.log('[purchase] tanlangan joylar', wagon, seats.join(','));
-      const contBtn = page.getByRole('button', { name: /^\s*Davom etish\s*$/i }).last();
-      if (await contBtn.isVisible().catch(() => false)) await contBtn.click({ timeout: 10_000 });
-      else await clickText(page, /^Davom etish$/i);
-      let formOk = await page.locator('ng-select').first().waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
-      if (!formOk) {
-        await clickText(page, /^Davom etish$/i).catch(() => {});
-        formOk = await page.locator('ng-select').first().waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
-      }
-      if (!formOk) {
-        const info = await page.evaluate(() => {
-          const vis = (x) => x.offsetParent !== null && (x.innerText || '').trim();
-          const modal = [...document.querySelectorAll('.modal, [role=dialog], .toast, [class*=alert], [class*=error], [class*=warning]')].filter(vis).map((x) => x.innerText.trim().slice(0, 150));
-          const btn = [...document.querySelectorAll('button')].find((x) => /Davom etish/i.test(x.innerText));
-          return `${modal.join(' | ') || 'xabar yo\'q'}; Davom etish: ${btn ? (btn.disabled ? 'o\'chiq' : 'faol') : 'yo\'q'}`;
-        }).catch(() => '');
-        throw new Error(`yo'lovchi formasi ochilmadi (joylar: ${seats.join(',')}; ${info})`);
-      }
+      const onForm = async () => (await page.locator('ng-select').count()) > 0 && await page.locator('ng-select').first().isVisible();
+      await stage('vagon va joy tanlash', async () => {
+        const typeOk = await page.evaluate((want) => {
+          const n = (s) => String(s || '').toLowerCase().replace(/[‘’ʻʼ`´]/g, "'").replace(/[^a-zа-я'0-9 ]/gi, ' ').replace(/\s+/g, ' ').trim();
+          const c = [...document.querySelectorAll('.car-types__card')]
+            .find((x) => n((x.querySelector('.car-type') || x).innerText).includes(n(want)));
+          if (!c) return false;
+          c.click();
+          return true;
+        }, className);
+        if (!typeOk) throw new Error(`"${className}" vagon turi topilmadi`);
+        await sleep(1200);
+        ({ wagon, seats } = await pickSeats(page, passengers.length));
+        console.log('[purchase] tanlangan joylar', wagon, seats.join(','));
+        const contBtn = page.getByRole('button', { name: /^\s*Davom etish\s*$/i }).last();
+        if (await contBtn.isVisible().catch(() => false)) await contBtn.click({ timeout: 10_000 });
+        else await clickText(page, /^Davom etish$/i);
+        const ok = await page.locator('ng-select').first().waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
+        if (!ok) throw new Error('yo\'lovchi formasi ochilmadi');
+      }, `"${className}" vagon turini tanla, bitta vagonda ${passengers.length} ta BO'SH joy (o'rindiq) tanla, so'ng "Davom etish" tugmasini bos. Maqsad — yo'lovchi ma'lumotlari formasi ochilishi.`, onForm, 16);
       await sleep(1000);
 
-      for (let i = 0; i < passengers.length; i += 1) {
-        // eslint-disable-next-line no-await-in-loop
-        await choosePassenger(page, i, passengers[i]);
-      }
-
-      // Bron
-      step = 'joylarni band qilish';
-      const reserveResp = page.waitForResponse((r) => /universal-orders\/reserve/.test(r.url()), { timeout: 40_000 });
-      reserveResp.catch(() => {});
-      if (signal && signal.cancelled) throw new Error('to\'xtatildi');
-      const resBtn = page.getByRole('button', { name: /Joylarni band qilish/i }).last();
-      if (await resBtn.isVisible().catch(() => false)) await resBtn.click({ timeout: 10_000 });
-      else await clickText(page, /^Joylarni band qilish$/i);
-      const rr = await reserveResp.catch(async () => {
-        const info = await page.evaluate(() => {
-          const vis = (x) => x.offsetParent !== null && (x.innerText || '').trim();
-          return [...document.querySelectorAll('.invalid-feedback, .error, [class*=error], [class*=invalid], .toast, [role=alert]')]
-            .filter(vis).map((x) => x.innerText.trim().slice(0, 120)).slice(0, 4).join(' | ');
-        }).catch(() => '');
-        throw new Error(`sayt bronni qabul qilmadi${info ? ` (${info})` : ''}`);
-      });
-      let orderId = '';
-      try { orderId = (JSON.stringify(await rr.json()).match(/UO[0-9A-Z]{8,}/) || [''])[0]; } catch (e) { /* */ }
-      if (rr.status() >= 400) throw new Error(`Bron qilinmadi (HTTP ${rr.status()})`);
-      step = 'bronni tasdiqlash sahifasi';
-      await page.waitForURL(/confirm-page/, { timeout: 40_000 });
+      const onConfirm = async () => /confirm-page/.test(page.url());
+      await stage('joylarni band qilish', async () => {
+        for (let i = 0; i < passengers.length; i += 1) {
+          // eslint-disable-next-line no-await-in-loop
+          await choosePassenger(page, i, passengers[i]);
+        }
+        stopIf();
+        const reserveResp = page.waitForResponse((r) => /universal-orders\/reserve/.test(r.url()), { timeout: 40_000 });
+        reserveResp.catch(() => {});
+        const resBtn = page.getByRole('button', { name: /Joylarni band qilish/i }).last();
+        if (await resBtn.isVisible().catch(() => false)) await resBtn.click({ timeout: 10_000 });
+        else await clickText(page, /^Joylarni band qilish$/i);
+        const rr = await reserveResp.catch(() => null);
+        if (rr && rr.status() >= 400) throw new Error(`Bron qilinmadi (HTTP ${rr.status()})`);
+        const ok = await page.waitForURL(/confirm-page/, { timeout: 40_000 }).then(() => true).catch(() => false);
+        if (!ok) throw new Error(rr ? 'tasdiqlash sahifasi ochilmadi' : 'sayt bronni qabul qilmadi');
+      }, `Har bir yo'lovchi uchun "saqlangan yo'lovchilar" ro'yxatidan tanla: ${passengers.join('; ')}. Keyin "Joylarni band qilish" tugmasini bos. Maqsad — buyurtmani tasdiqlash sahifasi (12 daqiqalik taymer) ochilishi.`, onConfirm, 16);
       const expiresAt = new Date(Date.now() + 11 * 60_000);
       await sleep(1200);
 
-      // Tasdiqlash → Shaxsiy → oferta → to'lash
-      await clickText(page, /^Tasdiqlash$/i);
-      await page.getByRole('radio', { name: /Shaxsiy/i }).first().click({ timeout: 15_000 });
-      await sleep(400);
-      await page.evaluate(() => {
-        const cb = [...document.querySelectorAll('input[type=checkbox]')]
-          .find((c) => /oferta/i.test((c.closest('label, div') || {}).innerText || ''));
-        if (cb && !cb.checked) (cb.closest('label') || cb).click();
-      });
-      await sleep(500);
-      step = 'to\'lov sahifasiga o\'tish';
-      await clickText(page, /so.m to.lash/i);
-      await page.waitForURL(/pages\/payment/, { timeout: 40_000 });
+      const onPayment = async () => /pages\/payment/.test(page.url());
+      await stage('to\'lov usulini tanlash', async () => {
+        await clickText(page, /^Tasdiqlash$/i);
+        await page.getByRole('radio', { name: /Shaxsiy/i }).first().click({ timeout: 15_000 });
+        await sleep(400);
+        await page.evaluate(() => {
+          const cb = [...document.querySelectorAll('input[type=checkbox]')]
+            .find((c) => /oferta/i.test((c.closest('label, div') || {}).innerText || ''));
+          if (cb && !cb.checked) (cb.closest('label') || cb).click();
+        });
+        await sleep(500);
+        await clickText(page, /so.m to.lash/i);
+        await page.waitForURL(/pages\/payment/, { timeout: 40_000 });
+      }, '"Tasdiqlash" tugmasini bos, ochilgan oynada "Shaxsiy UZCARD HUMO" to\'lov usulini tanla, ommaviy oferta bilan roziligini belgila va "... so\'m to\'lash" tugmasini bos. Maqsad — karta kiritish sahifasi ochilishi. Karta maydonlariga yozma.', onPayment);
+
+      // Karta — faqat kod kiritadi (sun'iy intellektga ko'rsatilmaydi)
       step = 'kartani kiritish';
       await sleep(1200);
-
-      // Karta
       const cardInput = page.locator('input[placeholder*="____"]').first();
       await cardInput.click();
       await page.keyboard.type(card, { delay: 40 });
@@ -591,7 +613,9 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
       await sleep(500);
       const createCard = page.waitForResponse((r) => /payme\/create-card/.test(r.url()), { timeout: 30_000 });
       createCard.catch(() => {});
-      await clickText(page, /^To.lash$/i);
+      const payBtn = page.getByRole('button', { name: /^\s*To.lash\s*$/i }).last();
+      if (await payBtn.isVisible().catch(() => false)) await payBtn.click({ timeout: 10_000 });
+      else await clickText(page, /^To.lash$/i);
       const cc = await createCard.catch(() => null);
       const smsBox = page.getByRole('textbox', { name: /SMS/i }).first();
       const smsOk = await smsBox.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false);
@@ -600,6 +624,7 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
         try { detail = cc ? JSON.stringify(await cc.json()).slice(0, 200) : ''; } catch (e) { /* */ }
         throw new Error(`Karta qabul qilinmadi${detail ? ` (${detail})` : ''}`);
       }
+      page.off('response', onResp);
 
       const price = train.classes.find((c) => norm(c.name).includes(norm(className)));
       return {
@@ -611,8 +636,8 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
           dep: train.depTime,
           arr: train.arrTime,
           className,
-          wagon,
-          seats,
+          wagon: wagon || '—',
+          seats: seats.length ? seats : ['(sun\'iy intellekt tanladi)'],
           passengers,
           total: price && price.price ? price.price * passengers.length : null,
         },
@@ -621,6 +646,7 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
       const err = new Error(`${step}: ${String(e.message || e).split('\n')[0].replace(/=+.*$/, '').trim()}`);
       try { err.screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (x) { /* */ }
       err.url = page.url();
+      err.aiLog = aiLog.slice(-6).join('\n');
       console.error('[purchase] xato', err.message, err.url);
       await page.close().catch(() => {});
       scraper.release();

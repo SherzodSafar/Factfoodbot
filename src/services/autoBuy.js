@@ -87,6 +87,7 @@ async function maybeBuy(bot, watch, matched) {
     session = await booker.startPurchase({
       auth: { ...sec, signal, onSession: (snap) => Account.setSession(watch.userId, snap) },
       signal,
+      onAi: (stepName) => bot.telegram.sendMessage(tgId, `🧠 «${stepName}» bosqichida kod adashdi — sun'iy intellekt sahifani ko'rib davom ettiryapti…`).catch(() => {}),
       notify: sec.tgPhone ? () => bot.telegram.sendMessage(tgId, '📲 Saytga kirish uchun Telegram\'ingizga so\'rov yuborildi — «Confirm / Tasdiqlash» ni bosing (2 daqiqa).').catch(() => {}) : null,
       card: sec.card,
       expiry: sec.expiry,
@@ -111,7 +112,7 @@ async function maybeBuy(bot, watch, matched) {
     }
     await bot.telegram.sendMessage(
       tgId,
-      `⚠️ Avto-xarid amalga oshmadi: ${esc(e.message)}\n\n${watchTitle(watch)}\n\nBu kuzatuv uchun avto-xaridni to'xtatdim — o'zim qayta urinmayman. Kuzatuv davom etadi, joy chiqsa xabar beraman.`,
+      `⚠️ Avto-xarid amalga oshmadi: ${esc(e.message)}${e.aiLog ? `\n\n🧠 Sun'iy intellekt harakatlari:\n${esc(e.aiLog.replace(/\[ai\] /g, ''))}` : ''}\n\n${watchTitle(watch)}\n\nBu kuzatuv uchun avto-xaridni to'xtatdim — o'zim qayta urinmayman. Kuzatuv davom etadi, joy chiqsa xabar beraman.`,
       { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('🔁 Qayta urinish', `ab_on:${watch.id}`)]]) },
     ).catch(() => {});
     return;
