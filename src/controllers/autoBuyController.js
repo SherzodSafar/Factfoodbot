@@ -2,6 +2,7 @@ const { Markup } = require('telegraf');
 const User = require('../models/User');
 const Account = require('../models/Account');
 const booker = require('../services/booker');
+const autoBuy = require('../services/autoBuy');
 const crypto = require('../utils/crypto');
 const { esc } = require('../utils/format');
 
@@ -84,6 +85,7 @@ async function onPassengers(ctx) {
   const acc = await Account.get(user.id);
   const sec = Account.secrets(acc);
   if (!sec || !(sec.password || sec.tgPhone)) return ctx.reply('Avval hisobni ulang.');
+  if (autoBuy.cancelActive(ctx.from.id, 'command')) await ctx.reply('⛔ Oldingi avto-xarid urinishini to\'xtatdim — sizning buyrug\'ingizni bajaryapman.');
   const wait = await ctx.reply('⏳ Saytdan yo\'lovchilar ro\'yxatini olyapman…');
   try {
     const list = await booker.fetchPassengers({ ...sec, onSession: (snap) => Account.setSession(user.id, snap) }, tgNotify(ctx));
@@ -116,10 +118,14 @@ async function onText(ctx, next) {
     if (!(d.length === 12 && d.startsWith('998')) && d.length !== 9) return ctx.reply('Raqam noto\'g\'ri. Masalan: +998901234567');
     const phone = d.length === 9 ? `998${d}` : d;
     setup.delete(ctx.from.id);
-    const wait = await ctx.reply('⏳ Saytdagi «Telegram bilan kirish» ni ochyapman…');
+    if (autoBuy.cancelActive(ctx.from.id, 'command')) await ctx.reply('⛔ Oldingi avto-xarid urinishini to\'xtatdim — sizning buyrug\'ingizni bajaryapman.');
+    // Shu raqam bilan amal qilayotgan sessiya bo'lsa — Telegram tasdig'isiz ishlatamiz
+    const prev = Account.secrets(await Account.get(user.id));
+    const session = prev && prev.tgPhone === phone ? prev.session : null;
+    const wait = await ctx.reply(session ? '⏳ Saytga kiryapman…' : '⏳ Saytdagi «Telegram bilan kirish» ni ochyapman…');
     try {
       let snapSaved = null;
-      const list = await booker.fetchPassengers({ tgPhone: phone, onSession: async (snap) => { snapSaved = snap; } }, tgNotify(ctx));
+      const list = await booker.fetchPassengers({ tgPhone: phone, session, onSession: async (snap) => { snapSaved = snap; } }, tgNotify(ctx));
       await Account.setTelegramLogin(user.id, phone, list);
       if (snapSaved) await Account.setSession(user.id, snapSaved);
       await ctx.telegram.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
@@ -145,6 +151,7 @@ async function onText(ctx, next) {
   if (st.step === 'password') {
     ctx.deleteMessage().catch(() => {});
     setup.delete(ctx.from.id);
+    autoBuy.cancelActive(ctx.from.id, 'command');
     const wait = await ctx.reply('⏳ Saytga kirib ko\'ryapman va saqlangan yo\'lovchilarni olyapman…');
     try {
       let snapSaved = null;

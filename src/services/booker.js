@@ -99,7 +99,8 @@ async function accountLabel(p) {
  * Telegram orqali kirish: saytdagi "Telegram bilan kirish" tugmasi → oauth.telegram.org oynasi
  * → telefon raqam → foydalanuvchi Telegram ilovasida so'rovni O'ZI tasdiqlaydi.
  */
-async function telegramLogin(page, phone, notify) {
+async function telegramLogin(page, phone, notify, signal) {
+  const stopIf = () => { if (signal && signal.cancelled) throw new Error('to\'xtatildi'); };
   const apiLog = [];
   const onResp = async (r) => {
     const u = r.url();
@@ -223,6 +224,7 @@ async function telegramLogin(page, phone, notify) {
   const until = Date.now() + 120_000;
   let loggedPage = null;
   while (Date.now() < until) {
+    stopIf();
     if (!popup.isClosed()) {
       const pu = popup.url();
       if (!urls.length || urls[urls.length - 1] !== pu.split('?')[0]) urls.push(pu.split('?')[0]);
@@ -326,7 +328,7 @@ async function doLogin(page, auth, notify) {
   }
   // 2) To'liq kirish
   let logged;
-  if (auth.tgPhone) logged = await telegramLogin(page, auth.tgPhone, notify);
+  if (auth.tgPhone) logged = await telegramLogin(page, auth.tgPhone, notify, auth.signal);
   else {
     await login(page, auth.email, auth.password);
     logged = page;
@@ -461,13 +463,16 @@ async function choosePassenger(page, index, fio) {
  * 1-bosqich: kirish → bron → to'lov sahifasi → karta → "To'lash" → SMS kutish.
  * Natija: { page, orderId, expiresAt, summary } — SMS kodi confirmSms() ga beriladi.
  */
-async function startPurchase({ auth, notify, card, expiry, watch, train, className, passengers }) {
+async function startPurchase({ auth, notify, card, expiry, watch, train, className, passengers, signal }) {
   return scraper.runExclusive(async () => {
+    if (signal && signal.cancelled) throw new Error('to\'xtatildi');
     let page = await scraper.newPage();
+    if (signal) signal.page = page;
     scraper.hold();
     let step = 'saytga kirish';
     try {
       page = await doLogin(page, auth, notify);
+      if (signal) { signal.page = page; if (signal.cancelled) throw new Error('to\'xtatildi'); }
       step = 'poyezdlarni qidirish';
       page.setDefaultTimeout(20_000);
       await scraper.searchOnPage(page, watch.fromCity, watch.toCity, watch.date);
@@ -540,8 +545,18 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
       step = 'joylarni band qilish';
       const reserveResp = page.waitForResponse((r) => /universal-orders\/reserve/.test(r.url()), { timeout: 40_000 });
       reserveResp.catch(() => {});
-      await clickText(page, /^Joylarni band qilish$/i);
-      const rr = await reserveResp;
+      if (signal && signal.cancelled) throw new Error('to\'xtatildi');
+      const resBtn = page.getByRole('button', { name: /Joylarni band qilish/i }).last();
+      if (await resBtn.isVisible().catch(() => false)) await resBtn.click({ timeout: 10_000 });
+      else await clickText(page, /^Joylarni band qilish$/i);
+      const rr = await reserveResp.catch(async () => {
+        const info = await page.evaluate(() => {
+          const vis = (x) => x.offsetParent !== null && (x.innerText || '').trim();
+          return [...document.querySelectorAll('.invalid-feedback, .error, [class*=error], [class*=invalid], .toast, [role=alert]')]
+            .filter(vis).map((x) => x.innerText.trim().slice(0, 120)).slice(0, 4).join(' | ');
+        }).catch(() => '');
+        throw new Error(`sayt bronni qabul qilmadi${info ? ` (${info})` : ''}`);
+      });
       let orderId = '';
       try { orderId = (JSON.stringify(await rr.json()).match(/UO[0-9A-Z]{8,}/) || [''])[0]; } catch (e) { /* */ }
       if (rr.status() >= 400) throw new Error(`Bron qilinmadi (HTTP ${rr.status()})`);

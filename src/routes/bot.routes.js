@@ -20,6 +20,8 @@ module.exports = function registerBotRoutes(bot) {
   bot.action('ab_card', a.onCard);
   bot.action('ab_pass', a.onPassengers);
   bot.action('ab_del', a.onDelete);
+  bot.action('ab_stop', (ctx) => require('../services/autoBuy').onStop(ctx));
+  bot.action(/^ab_on:(\d+)$/, (ctx) => require('../services/autoBuy').onEnable(ctx));
   bot.action(/^ab:([01])$/, c.onAutoBuyChoice);
   bot.action(/^bf:(\d+)$/, c.onBuyForToggle);
   bot.action('bfdone', c.onBuyForDone);

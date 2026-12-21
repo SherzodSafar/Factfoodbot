@@ -14,8 +14,19 @@ const pendingSms = new Map();
 const busy = new Set();
 
 const RETRY_MS = 5 * 60_000;
-// Telegram tasdig'i kelmasa, har 5 daqiqada qayta so'rab bezovta qilmaslik uchun
-const loginFails = new Map();
+// telegramId -> { cancelled, reason, page } — hozir bajarilayotgan xarid
+const active = new Map();
+const { Markup } = require('telegraf');
+
+/** Bajarilayotgan xaridni to'xtatish (foydalanuvchi buyrug'i yoki tugma) */
+function cancelActive(tgId, reason) {
+  const j = active.get(String(tgId));
+  if (!j) return false;
+  j.cancelled = true;
+  j.reason = reason || 'user';
+  if (j.page) j.page.close().catch(() => {});
+  return true;
+}
 
 function pickOffer(watch, matched) {
   const need = (watch.buyFor || []).length || watch.passengers || 1;
@@ -57,23 +68,25 @@ async function maybeBuy(bot, watch, matched) {
 
   const acc = await Account.get(watch.userId);
   if (!Account.ready(acc)) return;
-  if (!acc.sessionEnc && (loginFails.get(tgId) || 0) >= 2) return;
   const sec = Account.secrets(acc);
   const passengers = watch.buyFor || [];
   if (!passengers.length) return;
 
   busy.add(tgId);
+  const signal = { cancelled: false, page: null };
+  active.set(tgId, signal);
   await Watch.update(watch.id, { lastBuyTryAt: new Date() }).catch(() => {});
   await bot.telegram.sendMessage(
     tgId,
     `⏳ <b>Mos joy topildi — sotib olishni boshladim.</b>\n${esc(offer.train.brand)} ${esc(offer.train.number)}, ${esc(offer.train.depTime)}, ${esc(offer.cls.name)}\nBir daqiqa ichida SMS-kod so'rayman, telefoningiz yoningizda bo'lsin.`,
-    { parse_mode: 'HTML' },
+    { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('⛔ To\'xtatish', 'ab_stop')]]) },
   ).catch(() => {});
 
   let session;
   try {
     session = await booker.startPurchase({
-      auth: { ...sec, onSession: (snap) => Account.setSession(watch.userId, snap) },
+      auth: { ...sec, signal, onSession: (snap) => Account.setSession(watch.userId, snap) },
+      signal,
       notify: sec.tgPhone ? () => bot.telegram.sendMessage(tgId, '📲 Saytga kirish uchun Telegram\'ingizga so\'rov yuborildi — «Confirm / Tasdiqlash» ni bosing (2 daqiqa).').catch(() => {}) : null,
       card: sec.card,
       expiry: sec.expiry,
@@ -84,34 +97,33 @@ async function maybeBuy(bot, watch, matched) {
     });
   } catch (e) {
     busy.delete(tgId);
-    if (/Telegram|kirib bo.lmadi|tasdiqlash/i.test(e.message)) {
-      const n = (loginFails.get(tgId) || 0) + 1;
-      loginFails.set(tgId, n);
-      if (n >= 2) {
-        await bot.telegram.sendMessage(tgId, '🔐 Saytga kirish ikki marta muvaffaqiyatsiz bo\'ldi. Bezovta qilmaslik uchun avto-xaridni to\'xtatdim. «🤖 Avto-xarid» → «Hisobni qayta ulash» orqali qayta ulang — shundan keyin avto-xarid o\'zi davom etadi.').catch(() => {});
-        return;
-      }
-    } else {
-      loginFails.delete(tgId);
+    active.delete(tgId);
+    // Muvaffaqiyatsiz urinishdan keyin bu kuzatuvda avto-xarid o'zi to'xtaydi — qayta urinish faqat siz bosganda
+    await Watch.update(watch.id, { autoBuy: false }).catch(() => {});
+    if (signal.cancelled) {
+      await bot.telegram.sendMessage(tgId, `⛔ Avto-xarid to'xtatildi.\n\n${watchTitle(watch)}\n\nKuzatuv davom etadi (faqat xabar beraman).`, {
+        parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('🔁 Avto-xaridni qayta yoqish', `ab_on:${watch.id}`)]]),
+      }).catch(() => {});
+      return;
     }
     if (e.screenshot) {
       await bot.telegram.sendPhoto(tgId, { source: e.screenshot }, { caption: `Xato paytidagi sahifa${e.url ? `: ${e.url.replace(/^https?:\/\/[^/]+/, '')}` : ''}` }).catch(() => {});
     }
     await bot.telegram.sendMessage(
       tgId,
-      `⚠️ Avto-xarid amalga oshmadi: ${esc(e.message)}\n\n${watchTitle(watch)}\n\nKuzatishda davom etaman, ${Math.round(RETRY_MS / 60000)} daqiqadan keyin yana urinaman.`,
-      { parse_mode: 'HTML' },
+      `⚠️ Avto-xarid amalga oshmadi: ${esc(e.message)}\n\n${watchTitle(watch)}\n\nBu kuzatuv uchun avto-xaridni to'xtatdim — o'zim qayta urinmayman. Kuzatuv davom etadi, joy chiqsa xabar beraman.`,
+      { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('🔁 Qayta urinish', `ab_on:${watch.id}`)]]) },
     ).catch(() => {});
     return;
   }
+  active.delete(tgId);
 
-  loginFails.delete(tgId);
   const s = session.summary;
   const left = Math.max(1, Math.round((session.expiresAt - Date.now()) / 60000));
   await bot.telegram.sendMessage(
     tgId,
     `✅ <b>Bron qilindi!</b>\n\n🚄 ${esc(s.train)} — ${esc(s.dep)} → ${esc(s.arr)}\n🚆 ${esc(watch.fromCity)} → ${esc(watch.toCity)}, ${esc(watch.date)}\n💺 ${esc(s.className)}, ${esc(s.wagon)}, joy: ${esc(s.seats.join(', '))}\n👤 ${s.passengers.map(esc).join(', ')}${s.total ? `\n💰 ${money(s.total)}` : ''}\n\n📲 <b>Telefoningizga kelgan SMS-kodni shu yerga yozing.</b>\n⏳ Bron ${left} daqiqadan keyin bekor bo'ladi.`,
-    { parse_mode: 'HTML' },
+    { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('❌ Bronni bekor qilish', 'ab_stop')]]) },
   ).catch(() => {});
 
   const timer = setTimeout(() => {
@@ -189,4 +201,29 @@ function startKeepalive(bot) {
   setInterval(() => { tick().catch((e) => console.error('[session] keepalive', e.message)); }, 8 * 60_000);
 }
 
-module.exports = { maybeBuy, handleSms, pendingSms, startKeepalive };
+/** «⛔ To'xtatish» tugmasi: bajarilayotgan xarid yoki SMS kutilayotgan bronni bekor qiladi */
+async function onStop(ctx) {
+  const tgId = String(ctx.from.id);
+  await ctx.answerCbQuery('To\'xtatilmoqda…').catch(() => {});
+  if (pendingSms.has(tgId)) {
+    const p = pendingSms.get(tgId);
+    await Watch.update(p.watch.id, { autoBuy: false }).catch(() => {});
+    await cancelPending({ telegram: ctx.telegram }, tgId);
+    return ctx.reply(`❌ Bron bekor qilindi, pul yechilmadi.\n\n${watchTitle(p.watch)}`, {
+      parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('🔁 Avto-xaridni qayta yoqish', `ab_on:${p.watch.id}`)]]),
+    });
+  }
+  if (cancelActive(tgId, 'button')) return null;
+  return ctx.reply('Hozir bajarilayotgan xarid yo\'q.');
+}
+
+/** «🔁 Qayta urinish / qayta yoqish» */
+async function onEnable(ctx) {
+  const id = Number(ctx.match[1]);
+  const w = await Watch.update(id, { autoBuy: true, lastBuyTryAt: null }).catch(() => null);
+  await ctx.answerCbQuery(w ? 'Yoqildi' : 'Topilmadi').catch(() => {});
+  if (!w || !w.active) return ctx.reply('Bu kuzatuv endi faol emas.');
+  return ctx.reply('🔁 Avto-xarid qayta yoqildi — keyingi tekshiruvda (3 daqiqa ichida) mos joy bo\'lsa, sotib olishni boshlayman.');
+}
+
+module.exports = { maybeBuy, handleSms, pendingSms, startKeepalive, cancelActive, onStop, onEnable, isBusy: (id) => active.has(String(id)) };
