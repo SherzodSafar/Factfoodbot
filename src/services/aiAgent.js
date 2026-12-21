@@ -6,15 +6,18 @@
  * Robot tekshiruvi (reCAPTCHA) chiqsa — to'xtaydi, chetlab o'tmaydi.
  */
 const API = 'https://generativelanguage.googleapis.com/v1beta';
-const KEY = () => process.env.GEMINI_API_KEY || '';
+const KEYS = () => [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2, process.env.GEMINI_API_KEY_3].filter(Boolean);
+const KEY = () => KEYS()[0] || '';
+// kalit -> 'cooldown tugash vaqti' (429 kelgan kalitni bir muddat chetlab o'tish)
+const cooldown = new Map();
 let model = process.env.GEMINI_MODEL || '';
 let candidates = [];
 let ready = null;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function headers() {
-  return { 'Content-Type': 'application/json', 'x-goog-api-key': KEY() };
+function headers(key = KEY()) {
+  return { 'Content-Type': 'application/json', 'x-goog-api-key': key };
 }
 
 /** Kalitni tekshirib, mavjud "flash" modelni tanlaydi */
@@ -23,12 +26,15 @@ async function init() {
   if (ready) return ready;
   ready = (async () => {
     try {
-      const r = await fetch(`${API}/models?pageSize=200`, { headers: headers() });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        console.error('[ai] kalit ishlamadi:', r.status, JSON.stringify(j).slice(0, 200));
-        return false;
+      let r;
+      let j = {};
+      for (const k of KEYS()) {
+        r = await fetch(`${API}/models?pageSize=200`, { headers: headers(k) });
+        j = await r.json().catch(() => ({}));
+        if (r.ok) break;
+        console.error('[ai] kalit ishlamadi:', r.status, JSON.stringify(j).slice(0, 160));
       }
+      if (!r || !r.ok) return false;
       const names = (j.models || [])
         .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
         .map((m) => m.name.replace(/^models\//, ''));
@@ -103,31 +109,41 @@ async function ask(parts) {
     contents: [{ role: 'user', parts }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 2048 },
   };
-  const list = candidates.length ? [model, ...candidates.filter((c) => c !== model)] : [model];
+  const models = candidates.length ? [model, ...candidates.filter((c) => c !== model)] : [model];
+  const keys = KEYS();
   let last = '';
-  for (const m of list) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      let r;
-      let j = {};
-      try {
-        r = await fetch(`${API}/models/${m}:generateContent`, { method: 'POST', headers: headers(), body: JSON.stringify(body), signal: AbortSignal.timeout(45_000) });
-        j = await r.json().catch(() => ({}));
-      } catch (e) {
-        last = `${m}: ${e.name === 'TimeoutError' ? 'vaqt tugadi' : e.message}`;
-        console.log('[ai] so\'rov xatosi', last);
-        continue;
+  // Kalitlar × modellar bo'ylab: xato bo'lsa kutmasdan darhol keyingisiga o'tamiz
+  for (let round = 0; round < 2; round += 1) {
+    for (const k of keys) {
+      if (round === 0 && (cooldown.get(k) || 0) > Date.now()) continue;
+      for (const m of models) {
+        const ck = `${k}|${m}`;
+        if (round === 0 && (cooldown.get(ck) || 0) > Date.now()) continue;
+        let r;
+        let j = {};
+        try {
+          r = await fetch(`${API}/models/${m}:generateContent`, { method: 'POST', headers: headers(k), body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) });
+          j = await r.json().catch(() => ({}));
+        } catch (e) {
+          last = `${m}: ${e.name === 'TimeoutError' ? 'vaqt tugadi' : e.message}`;
+          console.log('[ai] so\'rov xatosi', last);
+          continue;
+        }
+        if (r.ok) {
+          const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map((p) => p.text || '').join('');
+          const mm = txt.match(/\{[\s\S]*\}/);
+          if (m !== model) { console.log('[ai] model:', model, '→', m); model = m; }
+          try { return mm ? JSON.parse(mm[0]) : null; } catch (e) { return null; }
+        }
+        last = `${m}: HTTP ${r.status} ${((j.error || {}).message || '').slice(0, 100)}`;
+        console.log('[ai] javob xatosi', `k${keys.indexOf(k) + 1}`, last);
+        // 429 (limit) — shu kalit+modelni 10 daqiqa chetlab o'tamiz; 503 (band) — 1 daqiqa
+        if (r.status === 429) cooldown.set(ck, Date.now() + 10 * 60_000);
+        else if (r.status >= 500) cooldown.set(ck, Date.now() + 60_000);
+        else if (r.status === 401 || r.status === 403) { cooldown.set(k, Date.now() + 60 * 60_000); break; }
       }
-      if (r.ok) {
-        const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map((p) => p.text || '').join('');
-        const mm = txt.match(/\{[\s\S]*\}/);
-        if (m !== model) { console.log('[ai] model almashtirildi:', model, '→', m); model = m; }
-        try { return mm ? JSON.parse(mm[0]) : null; } catch (e) { return null; }
-      }
-      last = `${m}: HTTP ${r.status} ${((j.error || {}).message || '').slice(0, 120)}`;
-      console.log('[ai] javob xatosi', last);
-      if (r.status === 429 || r.status >= 500) { await sleep(1500 * (attempt + 1)); continue; }
-      break; // 400/403/404 — keyingi modelga
     }
+    if (round === 0) await sleep(1500);
   }
   throw new Error(`Gemini javob bermadi (${last})`);
 }
@@ -158,7 +174,7 @@ async function assist(page, goal, check, { maxSteps = 12, signal, log = () => {}
     if (page.isClosed()) return { ok: false, reason: 'sahifa yopildi', steps: step };
     if (await check().catch(() => false)) return { ok: true, reason: 'bajarildi', steps: step - 1 };
     const els = await collectElements(page).catch(() => []);
-    const shot = await page.screenshot({ type: 'jpeg', quality: 55 }).catch(() => null);
+    const shot = await page.screenshot({ type: 'jpeg', quality: 45 }).catch(() => null);
     const list = els.map((e, i) => `${i}: <${e.tag}${e.cls ? ` .${e.cls}` : ''}${e.disabled ? ' o\'chiq' : ''}${e.checked !== undefined ? (e.checked ? ' belgilangan' : ' belgilanmagan') : ''}${e.secret ? ' secret' : ''}> ${e.text}`).join('\n');
     const parts = [
       { text: `${RULES}\n\nMAQSAD: ${goal}\n\nSahifa manzili: ${page.url().replace(/^https?:\/\/[^/]+/, '')}\n\nOldingi harakatlar:\n${history.slice(-8).join('\n') || '—'}\n\nElementlar:\n${list || '(topilmadi)'}` },
@@ -198,7 +214,7 @@ async function assist(page, goal, check, { maxSteps = 12, signal, log = () => {}
     } catch (e) {
       history.push(`${step}. harakat xatosi: ${e.message.split('\n')[0]}`);
     }
-    await sleep(d.action === 'wait' ? 3000 : 1500);
+    await sleep(d.action === 'wait' ? 2000 : 800);
   }
   const ok = await check().catch(() => false);
   return { ok, reason: ok ? 'bajarildi' : 'qadamlar soni tugadi', steps: maxSteps };

@@ -100,7 +100,7 @@ async function accountLabel(p) {
  * Telegram orqali kirish: saytdagi "Telegram bilan kirish" tugmasi → oauth.telegram.org oynasi
  * → telefon raqam → foydalanuvchi Telegram ilovasida so'rovni O'ZI tasdiqlaydi.
  */
-async function telegramLogin(page, phone, notify, signal) {
+async function telegramLogin(page, phone, notify, signal, opts = {}) {
   const stopIf = () => { if (signal && signal.cancelled) throw new Error('to\'xtatildi'); };
   const apiLog = [];
   const onResp = async (r) => {
@@ -120,7 +120,10 @@ async function telegramLogin(page, phone, notify, signal) {
     return err;
   };
 
-  await page.goto(`${BASE}/uz/auth/login`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+  // opts.stay — sayt o'zi kirish sahifasiga otgan bo'lsa (redirectURL saqlanishi uchun) qayta ochmaymiz
+  if (!(opts.stay && /\/auth\/login/.test(page.url()))) {
+    await page.goto(`${BASE}/uz/auth/login`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+  }
   const frameEl = page.locator('iframe[src*="oauth.telegram.org"]').first();
   await frameEl.waitFor({ state: 'attached', timeout: 45_000 });
   await sleep(1500);
@@ -386,6 +389,58 @@ async function clickText(page, re, scopeSel) {
 }
 
 /** Vagonlar bo'ylab yurib, kerakli miqdorda bo'sh joy tanlaydi */
+/** "Davom etish" tugmasi faolmi (joy tanlangani belgisi) */
+async function continueEnabled(page) {
+  return page.evaluate(() => {
+    const btn = [...document.querySelectorAll('button')].filter((x) => /Davom etish/i.test(x.innerText) && x.offsetParent !== null).pop();
+    if (!btn) return false;
+    if (btn.disabled || btn.getAttribute('aria-disabled') === 'true' || /disabled/.test(btn.className)) return false;
+    return Number(getComputedStyle(btn).opacity) > 0.7;
+  }).catch(() => false);
+}
+
+/** Sxema (chizma) ko'rinishidagi joylarni tanlash: raqamli, bosiladigan elementlarni bosib, "Davom etish" faollashishini tekshiradi */
+async function pickSeatsScheme(page, count) {
+  const sx = page.getByText(/^\s*Sxema\s*$/i).first();
+  if (await sx.isVisible().catch(() => false)) await sx.click({ timeout: 4000 }).catch(() => {});
+  await sleep(700);
+  const cands = await page.evaluate(() => {
+    const bad = /disabled|busy|occupied|sold|reserved|inactive|unavailable|taken|band/i;
+    const out = [];
+    const seen = new Set();
+    for (const el of document.querySelectorAll('[class*=seat], [class*=place], svg g, svg text, button, [role=button]')) {
+      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!/^\d{1,3}$/.test(txt)) continue;
+      const cls = (el.getAttribute('class') || '') + ' ' + ((el.parentElement && el.parentElement.getAttribute('class')) || '');
+      if (bad.test(cls) || el.getAttribute('aria-disabled') === 'true' || el.disabled) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 6 || r.height < 6) continue;
+      const st = getComputedStyle(el);
+      if (st.pointerEvents === 'none' || Number(st.opacity) < 0.5) continue;
+      const key = `${Math.round(r.x)}:${Math.round(r.y)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ num: txt, x: r.x + r.width / 2, y: r.y + r.height / 2, cls: cls.trim().slice(0, 60), pointer: st.cursor === 'pointer' });
+    }
+    // avval "pointer" kursorlilar (bosiladiganlar)
+    return out.sort((a, b) => Number(b.pointer) - Number(a.pointer));
+  }).catch(() => []);
+  console.log('[purchase] sxemada nomzod joylar:', cands.length, cands.slice(0, 12).map((c) => `${c.num}:${c.cls || '-'}${c.pointer ? ':p' : ''}`).join(' '));
+  const picked = [];
+  for (const c of cands.slice(0, 25)) {
+    if (picked.length >= count) break;
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.click(c.x, c.y);
+    await sleep(500);
+    // joy qo'shilganini tekshirish: "Davom etish" faollashdi yoki tanlangan joylar soni oshdi
+    const en = await continueEnabled(page);
+    if (en && picked.length + 1 >= count) { picked.push(c.num); break; }
+    if (en) { picked.push(c.num); continue; }
+  }
+  if (picked.length >= count && await continueEnabled(page)) return { wagon: '', seats: picked };
+  return null;
+}
+
 async function pickSeats(page, count) {
   const isFree = `(b) => {
     const n = (b.innerText || '').trim();
@@ -436,16 +491,29 @@ async function pickSeats(page, count) {
     const diag = await page.evaluate(() => {
       const all = [...document.querySelectorAll('button.seat-list__item')];
       const sample = all.slice(0, 60).map((b) => `${b.innerText.trim()}:${b.className.replace(/seat-list__item/g, '').trim() || '-'}${b.disabled ? ':dis' : ''}`);
-      const other = [...document.querySelectorAll('[class*=seat]')].slice(0, 15).map((x) => `${x.tagName}.${String(x.className).slice(0, 60)}`);
+      const other = [...document.querySelectorAll('[class*=seat], [class*=place], svg g[class]')].slice(0, 25).map((x) => `${x.tagName}.${(x.getAttribute('class') || '').slice(0, 50)}:${(x.textContent || '').trim().slice(0, 6)}`);
       return `list=${all.length} [${sample.join(' ')}] other=[${other.join(' | ')}]`;
     }).catch(() => '');
-    console.log(`[purchase] ${w + 1}-vagonda joy topilmadi:`, diag.slice(0, 1500));
+    console.log(`[purchase] ${w + 1}-vagonda ro'yxatda joy topilmadi:`, diag.slice(0, 2500));
     for (const n of picked) {
       await page.evaluate((nn) => {
         const b = [...document.querySelectorAll('button.seat-list__item')].find((x) => x.innerText.trim() === nn);
         if (b) b.click();
       }, n);
       await sleep(300);
+    }
+  }
+  // Ro'yxat ishlamadi — sxemadan tanlab ko'ramiz (har bir vagon)
+  for (let w = 0; w < Math.max(1, wagons); w += 1) {
+    if (wagons) {
+      await page.locator('.cars__card').nth(w).click({ timeout: 8000 }).catch(() => {});
+      await sleep(900);
+    }
+    const r = await pickSeatsScheme(page, count);
+    if (r) {
+      r.wagon = wagons ? await page.locator('.cars__card').nth(w).innerText().then((t) => (t.match(/\d+\s*vagon/i) || [''])[0]).catch(() => '') : '';
+      console.log('[purchase] sxemadan tanlandi:', r.seats.join(','));
+      return r;
     }
   }
   throw new Error(`Bitta vagonda ${count} ta bo'sh joy topilmadi`);
@@ -501,8 +569,20 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
         if (!ai.enabled()) throw e;
         const first = String(e.message || e).split('\n')[0];
         console.log(`[purchase] ${name}: kod eplay olmadi (${first}) — sun'iy intellektga o'tyapman`);
+        // Sayt kirish sahifasiga otib yuborgan bo'lsa — kod o'zi Telegram orqali qayta kiradi (bron saqlanadi)
+        if (/\/auth\/login/.test(page.url()) && auth.tgPhone) {
+          console.log(`[purchase] ${name}: sayt hisobdan chiqardi — Telegram orqali qayta kiryapman`);
+          if (onStep) onStep(`${name} (qayta kirish)`);
+          await telegramLogin(page, auth.tgPhone, notify, signal, { stay: true }).catch((x) => console.log('[purchase] qayta kirish xatosi', x.message));
+          await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 20_000 }).catch(() => {});
+          await sleep(1500);
+          if (!/\/auth\/login/.test(page.url())) {
+            if (auth.onSession) { const snap = await snapshotSession(page).catch(() => null); if (snap) auth.onSession(snap).catch(() => {}); }
+            if (await check().catch(() => false)) return;
+            try { await scripted(); return; } catch (e2) { console.log(`[purchase] ${name}: qayta kirgandan keyin ham kod eplay olmadi (${String(e2.message).split('\n')[0]})`); }
+          }
+        }
         if (onAi) await onAi(name).catch(() => {});
-        // Sayt kirish sahifasiga otib yuborgan bo'lsa — avval qayta kirish
         if (/\/auth\/login/.test(page.url())) {
           const r0 = await ai.assist(page,
             'Saytga qayta kirish: Telegram tugmasini ("... sifatida hisobingizga kirish") bos. Telefon/parol maydonlariga yozma. Kirgandan keyin sahifa o\'zi qaytadi.',
