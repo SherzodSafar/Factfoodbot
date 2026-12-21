@@ -13,6 +13,18 @@ const ai = require('./aiAgent');
 const { norm, sleep } = scraper;
 const BASE = new URL(config.SITE_URL).origin;
 
+/**
+ * Sahifa manzilining faqat yo'li (pathname) bo'yicha tekshiruv. Muhim: sayt hisobdan chiqarganda
+ * manzil "/auth/login?redirectURL=/pages/confirm-page" bo'ladi — to'liq URL bo'yicha tekshirilsa,
+ * kod buni "tasdiqlash sahifasi ochildi" deb xato tushunardi.
+ */
+const pathOf = (u) => { try { return new URL(String(u)).pathname; } catch (e) { return String(u); } };
+const atPath = (re) => (u) => re.test(pathOf(u));
+const onLogin = (page) => /\/auth\/login/.test(pathOf(page.url()));
+
+/** Sayt hisobdan chiqarib yuborgan (bron saqlanmaydi) — xaridni boshidan qayta boshlash kerak */
+class RelogRestart extends Error {}
+
 /** Kirish: pochta yoki telefon raqam (+998...) va parol */
 async function login(page, loginId, password) {
   // Diagnostika: kirish paytidagi sayt API javoblari (token chiqmasligi uchun faqat xatolar matni)
@@ -307,11 +319,32 @@ async function restoreSession(page, snap) {
     } catch (e) { /* */ }
   }, { ss: snap.ss, ls: snap.ls, origin: BASE });
   await page.goto(`${BASE}/uz/home`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+  let labeled = false;
   for (let k = 0; k < 8; k += 1) {
     await sleep(1500);
-    if (await accountLabel(page)) return true;
+    if (await accountLabel(page)) { labeled = true; break; }
   }
-  return false;
+  if (!labeled) return false;
+  // Sarlavhadagi nom eski ma'lumotdan ham chiqishi mumkin. Haqiqiy tekshiruv: faqat kirilgan
+  // foydalanuvchi ochadigan sahifa (yo'lovchilar) ochilsin va sayt kirish sahifasiga otmasin.
+  return verifyAuthed(page);
+}
+
+async function verifyAuthed(page) {
+  await page.evaluate(() => {
+    const a = [...document.querySelectorAll('a')].find((x) => /cabinet\/passengers/.test(x.getAttribute('href') || ''));
+    if (a) a.click();
+  }).catch(() => {});
+  const moved = await page.waitForURL(atPath(/cabinet\/passengers|auth\/login/), { timeout: 8_000 }).then(() => true).catch(() => false);
+  if (!moved) {
+    await page.goto(`${BASE}/uz/cabinet/passengers`, { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {});
+  }
+  await sleep(3000);
+  if (onLogin(page)) return false;
+  if (!(await accountLabel(page))) return false;
+  await page.goto(`${BASE}/uz/home`, { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {});
+  await sleep(1200);
+  return !onLogin(page);
 }
 
 async function doLogin(page, auth, notify) {
@@ -566,30 +599,20 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
         return;
       } catch (e) {
         stopIf();
-        if (!ai.enabled()) throw e;
         const first = String(e.message || e).split('\n')[0];
+        if (onLogin(page)) {
+          console.log(`[purchase] ${name}: sayt hisobdan chiqardi — qayta kirib, xaridni boshidan boshlayman`);
+          throw new RelogRestart(first);
+        }
+        if (!ai.enabled()) throw e;
         console.log(`[purchase] ${name}: kod eplay olmadi (${first}) — sun'iy intellektga o'tyapman`);
-        // Sayt kirish sahifasiga otib yuborgan bo'lsa — kod o'zi Telegram orqali qayta kiradi (bron saqlanadi)
-        if (/\/auth\/login/.test(page.url()) && auth.tgPhone) {
-          console.log(`[purchase] ${name}: sayt hisobdan chiqardi — Telegram orqali qayta kiryapman`);
-          if (onStep) onStep(`${name} (qayta kirish)`);
-          await telegramLogin(page, auth.tgPhone, notify, signal, { stay: true }).catch((x) => console.log('[purchase] qayta kirish xatosi', x.message));
-          await page.waitForURL((u) => !/\/auth\/login/.test(String(u)), { timeout: 20_000 }).catch(() => {});
-          await sleep(1500);
-          if (!/\/auth\/login/.test(page.url())) {
-            if (auth.onSession) { const snap = await snapshotSession(page).catch(() => null); if (snap) auth.onSession(snap).catch(() => {}); }
-            if (await check().catch(() => false)) return;
-            try { await scripted(); return; } catch (e2) { console.log(`[purchase] ${name}: qayta kirgandan keyin ham kod eplay olmadi (${String(e2.message).split('\n')[0]})`); }
-          }
+        // Sayt hisobdan chiqarib yuborgan bo'lsa, tanlangan joy va bron saqlanmaydi. Shuning uchun
+        // qayta kiramiz va xaridni qidiruvdan boshlab qaytadan boshlaymiz (eski sahifada davom etmaymiz).
+        if (onLogin(page)) {
+          console.log(`[purchase] ${name}: sayt hisobdan chiqardi — qayta kirib, xaridni boshidan boshlayman`);
+          throw new RelogRestart(first);
         }
         if (onAi) await onAi(name).catch(() => {});
-        if (/\/auth\/login/.test(page.url())) {
-          const r0 = await ai.assist(page,
-            'Saytga qayta kirish: Telegram tugmasini ("... sifatida hisobingizga kirish") bos. Telefon/parol maydonlariga yozma. Kirgandan keyin sahifa o\'zi qaytadi.',
-            async () => !/\/auth\/login/.test(page.url()), { maxSteps: 6, signal, log: (m) => { aiLog.push(m); console.log(m); } });
-          if (!r0.ok) throw new Error(`${first}; qayta kirib bo'lmadi: ${r0.reason}`);
-          await sleep(2500);
-        }
         if (await check().catch(() => false)) return;
         const r = await ai.assist(page, goal, check, { maxSteps, signal, log: (m) => { aiLog.push(m); console.log(m); } });
         if (!r.ok) throw new Error(`${first}; sun'iy intellekt ham eplay olmadi: ${r.reason}`);
@@ -609,91 +632,112 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
       stopIf();
       page.on('response', onResp);
       page.setDefaultTimeout(20_000);
-      step = 'poyezdlarni qidirish';
-      if (onStep) onStep(step);
-      await scraper.searchOnPage(page, watch.fromCity, watch.toCity, watch.date);
+      let expiresAt = null;
+      // Sayt xarid o'rtasida hisobdan chiqarsa: qayta kirib, bir marta boshidan boshlaymiz
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          step = 'poyezdlarni qidirish';
+          if (onStep) onStep(step);
+          await scraper.searchOnPage(page, watch.fromCity, watch.toCity, watch.date);
 
-      const onCars = async () => /cars-page/.test(page.url()) && (await page.locator('.car-types__card').count()) > 0;
-      await stage('poyezdni tanlash', async () => {
-        const clicked = await page.evaluate(({ number, dep }) => {
-          const li = [...document.querySelectorAll('.trains__direction--forward li.direction__item')]
-            .find((l) => l.innerText.includes(number) && l.innerText.includes(dep));
-          if (!li) return false;
-          const b = [...li.querySelectorAll('button, a, div')]
-            .find((x) => /Poyezdni tanlash/i.test(x.innerText) && x.children.length < 3);
-          if (!b) return false;
-          b.click();
-          return true;
-        }, { number: train.number, dep: train.depTime });
-        if (!clicked) throw new Error('Poyezd ro\'yxatda topilmadi (joylar tugagan bo\'lishi mumkin)');
-        let ok = await page.waitForURL(/cars-page/, { timeout: 12_000 }).then(() => true).catch(() => false);
-        if (!ok) {
-          const li = page.locator('.trains__direction--forward li.direction__item')
-            .filter({ hasText: train.number }).filter({ hasText: train.depTime }).first();
-          await li.getByText(/Poyezdni tanlash/i).first().click({ timeout: 10_000 }).catch(() => {});
-          ok = await page.waitForURL(/cars-page/, { timeout: 20_000 }).then(() => true).catch(() => false);
+          const onCars = async () => /cars-page/.test(pathOf(page.url())) && (await page.locator('.car-types__card').count()) > 0;
+          await stage('poyezdni tanlash', async () => {
+            const clicked = await page.evaluate(({ number, dep }) => {
+              const li = [...document.querySelectorAll('.trains__direction--forward li.direction__item')]
+                .find((l) => l.innerText.includes(number) && l.innerText.includes(dep));
+              if (!li) return false;
+              const b = [...li.querySelectorAll('button, a, div')]
+                .find((x) => /Poyezdni tanlash/i.test(x.innerText) && x.children.length < 3);
+              if (!b) return false;
+              b.click();
+              return true;
+            }, { number: train.number, dep: train.depTime });
+            if (!clicked) throw new Error('Poyezd ro\'yxatda topilmadi (joylar tugagan bo\'lishi mumkin)');
+            let ok = await page.waitForURL(atPath(/cars-page/), { timeout: 12_000 }).then(() => true).catch(() => false);
+            if (!ok) {
+              const li = page.locator('.trains__direction--forward li.direction__item')
+                .filter({ hasText: train.number }).filter({ hasText: train.depTime }).first();
+              await li.getByText(/Poyezdni tanlash/i).first().click({ timeout: 10_000 }).catch(() => {});
+              ok = await page.waitForURL(atPath(/cars-page/), { timeout: 20_000 }).then(() => true).catch(() => false);
+            }
+            if (!ok) throw new Error('vagonlar sahifasi ochilmadi');
+            await page.locator('.car-types__card').first().waitFor({ timeout: 20_000 });
+          }, `"${train.brand} ${train.number}" poyezdini (jo'nash ${train.depTime}) topib, uning "Poyezdni tanlash" tugmasini bos. Maqsad — vagonlar sahifasi ochilishi.`, onCars);
+          await sleep(800);
+
+          const onForm = async () => (await page.locator('ng-select').count()) > 0 && await page.locator('ng-select').first().isVisible();
+          await stage('vagon va joy tanlash', async () => {
+            const typeOk = await page.evaluate((want) => {
+              const n = (s) => String(s || '').toLowerCase().replace(/[‘’ʻʼ`´]/g, "'").replace(/[^a-zа-я'0-9 ]/gi, ' ').replace(/\s+/g, ' ').trim();
+              const c = [...document.querySelectorAll('.car-types__card')]
+                .find((x) => n((x.querySelector('.car-type') || x).innerText).includes(n(want)));
+              if (!c) return false;
+              c.click();
+              return true;
+            }, className);
+            if (!typeOk) throw new Error(`"${className}" vagon turi topilmadi`);
+            await sleep(1200);
+            ({ wagon, seats } = await pickSeats(page, passengers.length));
+            console.log('[purchase] tanlangan joylar', wagon, seats.join(','));
+            const contBtn = page.getByRole('button', { name: /^\s*Davom etish\s*$/i }).last();
+            if (await contBtn.isVisible().catch(() => false)) await contBtn.click({ timeout: 10_000 });
+            else await clickText(page, /^Davom etish$/i);
+            const ok = await page.locator('ng-select').first().waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
+            if (!ok) throw new Error('yo\'lovchi formasi ochilmadi');
+          }, `"${className}" vagon turini tanla, bitta vagonda ${passengers.length} ta BO'SH joy (o'rindiq) tanla, so'ng "Davom etish" tugmasini bos. Maqsad — yo'lovchi ma'lumotlari formasi ochilishi.`, onForm, 16);
+          await sleep(1000);
+
+          const onConfirm = async () => /confirm-page/.test(pathOf(page.url()));
+          await stage('joylarni band qilish', async () => {
+            for (let i = 0; i < passengers.length; i += 1) {
+              // eslint-disable-next-line no-await-in-loop
+              await choosePassenger(page, i, passengers[i]);
+            }
+            stopIf();
+            const reserveResp = page.waitForResponse((r) => /universal-orders\/reserve/.test(r.url()), { timeout: 40_000 });
+            reserveResp.catch(() => {});
+            const resBtn = page.getByRole('button', { name: /Joylarni band qilish/i }).last();
+            if (await resBtn.isVisible().catch(() => false)) await resBtn.click({ timeout: 10_000 });
+            else await clickText(page, /^Joylarni band qilish$/i);
+            const rr = await reserveResp.catch(() => null);
+            if (rr && rr.status() >= 400) throw new Error(`Bron qilinmadi (HTTP ${rr.status()})`);
+            const ok = await page.waitForURL(atPath(/confirm-page|auth\/login/), { timeout: 40_000 }).then(() => true).catch(() => false);
+            if (onLogin(page)) throw new Error('sayt bron paytida hisobdan chiqardi');
+            if (!ok) throw new Error(rr ? 'tasdiqlash sahifasi ochilmadi' : 'sayt bronni qabul qilmadi');
+          }, `Har bir yo'lovchi uchun "saqlangan yo'lovchilar" ro'yxatidan tanla: ${passengers.join('; ')}. Keyin "Joylarni band qilish" tugmasini bos. Maqsad — buyurtmani tasdiqlash sahifasi (12 daqiqalik taymer) ochilishi.`, onConfirm, 16);
+          expiresAt = new Date(Date.now() + 11 * 60_000);
+          await sleep(1200);
+
+          const onPayment = async () => /pages\/payment/.test(pathOf(page.url()));
+          await stage('to\'lov usulini tanlash', async () => {
+            await clickText(page, /^Tasdiqlash$/i);
+            await page.getByRole('radio', { name: /Shaxsiy/i }).first().click({ timeout: 15_000 });
+            await sleep(400);
+            await page.evaluate(() => {
+              const cb = [...document.querySelectorAll('input[type=checkbox]')]
+                .find((c) => /oferta/i.test((c.closest('label, div') || {}).innerText || ''));
+              if (cb && !cb.checked) (cb.closest('label') || cb).click();
+            });
+            await sleep(500);
+            await clickText(page, /so.m to.lash/i);
+            await page.waitForURL(atPath(/pages\/payment/), { timeout: 40_000 });
+          }, '"Tasdiqlash" tugmasini bos, ochilgan oynada "Shaxsiy UZCARD HUMO" to\'lov usulini tanla, ommaviy oferta bilan roziligini belgila va "... so\'m to\'lash" tugmasini bos. Maqsad — karta kiritish sahifasi ochilishi. Karta maydonlariga yozma.', onPayment);
+
+          break;
+        } catch (e) {
+          if (!(e instanceof RelogRestart) || attempt >= 1) throw e;
+          step = 'saytga qayta kirish';
+          if (onStep) onStep(step);
+          stopIf();
+          if (auth.tgPhone) await telegramLogin(page, auth.tgPhone, notify, signal, { stay: true });
+          else await login(page, auth.email, auth.password);
+          await page.waitForURL((u) => !/\/auth\/login/.test(pathOf(u)), { timeout: 20_000 }).catch(() => {});
+          if (onLogin(page)) throw new Error(`${e.message}; qayta kirib bo'lmadi`);
+          if (auth.onSession) { const snap = await snapshotSession(page).catch(() => null); if (snap) await auth.onSession(snap).catch(() => {}); }
+          wagon = ''; seats = []; orderId = '';
+          console.log('[purchase] qayta kirildi — xarid boshidan boshlanmoqda');
         }
-        if (!ok) throw new Error('vagonlar sahifasi ochilmadi');
-        await page.locator('.car-types__card').first().waitFor({ timeout: 20_000 });
-      }, `"${train.brand} ${train.number}" poyezdini (jo'nash ${train.depTime}) topib, uning "Poyezdni tanlash" tugmasini bos. Maqsad — vagonlar sahifasi ochilishi.`, onCars);
-      await sleep(800);
-
-      const onForm = async () => (await page.locator('ng-select').count()) > 0 && await page.locator('ng-select').first().isVisible();
-      await stage('vagon va joy tanlash', async () => {
-        const typeOk = await page.evaluate((want) => {
-          const n = (s) => String(s || '').toLowerCase().replace(/[‘’ʻʼ`´]/g, "'").replace(/[^a-zа-я'0-9 ]/gi, ' ').replace(/\s+/g, ' ').trim();
-          const c = [...document.querySelectorAll('.car-types__card')]
-            .find((x) => n((x.querySelector('.car-type') || x).innerText).includes(n(want)));
-          if (!c) return false;
-          c.click();
-          return true;
-        }, className);
-        if (!typeOk) throw new Error(`"${className}" vagon turi topilmadi`);
-        await sleep(1200);
-        ({ wagon, seats } = await pickSeats(page, passengers.length));
-        console.log('[purchase] tanlangan joylar', wagon, seats.join(','));
-        const contBtn = page.getByRole('button', { name: /^\s*Davom etish\s*$/i }).last();
-        if (await contBtn.isVisible().catch(() => false)) await contBtn.click({ timeout: 10_000 });
-        else await clickText(page, /^Davom etish$/i);
-        const ok = await page.locator('ng-select').first().waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
-        if (!ok) throw new Error('yo\'lovchi formasi ochilmadi');
-      }, `"${className}" vagon turini tanla, bitta vagonda ${passengers.length} ta BO'SH joy (o'rindiq) tanla, so'ng "Davom etish" tugmasini bos. Maqsad — yo'lovchi ma'lumotlari formasi ochilishi.`, onForm, 16);
-      await sleep(1000);
-
-      const onConfirm = async () => /confirm-page/.test(page.url());
-      await stage('joylarni band qilish', async () => {
-        for (let i = 0; i < passengers.length; i += 1) {
-          // eslint-disable-next-line no-await-in-loop
-          await choosePassenger(page, i, passengers[i]);
-        }
-        stopIf();
-        const reserveResp = page.waitForResponse((r) => /universal-orders\/reserve/.test(r.url()), { timeout: 40_000 });
-        reserveResp.catch(() => {});
-        const resBtn = page.getByRole('button', { name: /Joylarni band qilish/i }).last();
-        if (await resBtn.isVisible().catch(() => false)) await resBtn.click({ timeout: 10_000 });
-        else await clickText(page, /^Joylarni band qilish$/i);
-        const rr = await reserveResp.catch(() => null);
-        if (rr && rr.status() >= 400) throw new Error(`Bron qilinmadi (HTTP ${rr.status()})`);
-        const ok = await page.waitForURL(/confirm-page/, { timeout: 40_000 }).then(() => true).catch(() => false);
-        if (!ok) throw new Error(rr ? 'tasdiqlash sahifasi ochilmadi' : 'sayt bronni qabul qilmadi');
-      }, `Har bir yo'lovchi uchun "saqlangan yo'lovchilar" ro'yxatidan tanla: ${passengers.join('; ')}. Keyin "Joylarni band qilish" tugmasini bos. Maqsad — buyurtmani tasdiqlash sahifasi (12 daqiqalik taymer) ochilishi.`, onConfirm, 16);
-      const expiresAt = new Date(Date.now() + 11 * 60_000);
-      await sleep(1200);
-
-      const onPayment = async () => /pages\/payment/.test(page.url());
-      await stage('to\'lov usulini tanlash', async () => {
-        await clickText(page, /^Tasdiqlash$/i);
-        await page.getByRole('radio', { name: /Shaxsiy/i }).first().click({ timeout: 15_000 });
-        await sleep(400);
-        await page.evaluate(() => {
-          const cb = [...document.querySelectorAll('input[type=checkbox]')]
-            .find((c) => /oferta/i.test((c.closest('label, div') || {}).innerText || ''));
-          if (cb && !cb.checked) (cb.closest('label') || cb).click();
-        });
-        await sleep(500);
-        await clickText(page, /so.m to.lash/i);
-        await page.waitForURL(/pages\/payment/, { timeout: 40_000 });
-      }, '"Tasdiqlash" tugmasini bos, ochilgan oynada "Shaxsiy UZCARD HUMO" to\'lov usulini tanla, ommaviy oferta bilan roziligini belgila va "... so\'m to\'lash" tugmasini bos. Maqsad — karta kiritish sahifasi ochilishi. Karta maydonlariga yozma.', onPayment);
+      }
 
       // Karta — faqat kod kiritadi (sun'iy intellektga ko'rsatilmaydi)
       step = 'kartani kiritish';
