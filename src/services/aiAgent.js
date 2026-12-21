@@ -8,6 +8,7 @@
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const KEY = () => process.env.GEMINI_API_KEY || '';
 let model = process.env.GEMINI_MODEL || '';
+let candidates = [];
 let ready = null;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,14 +32,16 @@ async function init() {
       const names = (j.models || [])
         .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
         .map((m) => m.name.replace(/^models\//, ''));
-      if (!model || !names.includes(model)) {
-        const pref = [/^gemini-3.*flash(?!.*(lite|image|tts|audio|live))/, /^gemini-2\.5-flash$/, /flash(?!.*(lite|image|tts|audio|live))/, /flash/];
-        for (const re of pref) {
-          const hit = names.filter((n) => re.test(n) && !/preview-0[0-9]|exp/.test(n)).sort().reverse()[0]
-            || names.filter((n) => re.test(n)).sort().reverse()[0];
-          if (hit) { model = hit; break; }
-        }
-      }
+      const ok = (n) => /flash/.test(n) && !/(image|tts|audio|live|embedding|exp)/.test(n);
+      const flash = names.filter(ok).sort().reverse();
+      // afzallik: barqaror (preview emas) yangi flash, keyin 2.5-flash, keyin lite variantlar
+      candidates = [
+        ...(process.env.GEMINI_MODEL && names.includes(process.env.GEMINI_MODEL) ? [process.env.GEMINI_MODEL] : []),
+        ...flash.filter((n) => !/lite|preview/.test(n)),
+        ...flash.filter((n) => /preview/.test(n) && !/lite/.test(n)),
+        ...flash.filter((n) => /lite/.test(n)),
+      ].filter((v, i, arr) => arr.indexOf(v) === i).slice(0, 6);
+      model = candidates[0] || '';
       if (!model) return false;
       // Rasm bilan sinov so'rovi
       const png1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
@@ -98,20 +101,35 @@ async function collectElements(page) {
 async function ask(parts) {
   const body = {
     contents: [{ role: 'user', parts }],
-    generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 600 },
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 2048 },
   };
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const r = await fetch(`${API}/models/${model}:generateContent`, { method: 'POST', headers: headers(), body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) {
-      const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map((p) => p.text || '').join('');
-      const m = txt.match(/\{[\s\S]*\}/);
-      return m ? JSON.parse(m[0]) : null;
+  const list = candidates.length ? [model, ...candidates.filter((c) => c !== model)] : [model];
+  let last = '';
+  for (const m of list) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let r;
+      let j = {};
+      try {
+        r = await fetch(`${API}/models/${m}:generateContent`, { method: 'POST', headers: headers(), body: JSON.stringify(body), signal: AbortSignal.timeout(45_000) });
+        j = await r.json().catch(() => ({}));
+      } catch (e) {
+        last = `${m}: ${e.name === 'TimeoutError' ? 'vaqt tugadi' : e.message}`;
+        console.log('[ai] so\'rov xatosi', last);
+        continue;
+      }
+      if (r.ok) {
+        const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map((p) => p.text || '').join('');
+        const mm = txt.match(/\{[\s\S]*\}/);
+        if (m !== model) { console.log('[ai] model almashtirildi:', model, '→', m); model = m; }
+        try { return mm ? JSON.parse(mm[0]) : null; } catch (e) { return null; }
+      }
+      last = `${m}: HTTP ${r.status} ${((j.error || {}).message || '').slice(0, 120)}`;
+      console.log('[ai] javob xatosi', last);
+      if (r.status === 429 || r.status >= 500) { await sleep(1500 * (attempt + 1)); continue; }
+      break; // 400/403/404 — keyingi modelga
     }
-    if (r.status === 429 || r.status >= 500) { await sleep(2000 * (attempt + 1)); continue; }
-    throw new Error(`Gemini ${r.status}: ${JSON.stringify(j).slice(0, 160)}`);
   }
-  throw new Error('Gemini javob bermadi');
+  throw new Error(`Gemini javob bermadi (${last})`);
 }
 
 const RULES = `Sen O'zbekiston temir yo'llari sayti (eticket.uzrailpass.uz) bilan ishlaydigan brauzer yordamchisisan.

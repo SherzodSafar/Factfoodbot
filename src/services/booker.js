@@ -387,48 +387,59 @@ async function clickText(page, re, scopeSel) {
 
 /** Vagonlar bo'ylab yurib, kerakli miqdorda bo'sh joy tanlaydi */
 async function pickSeats(page, count) {
+  const isFree = `(b) => {
+    const n = (b.innerText || '').trim();
+    if (!/^\\d+$/.test(n)) return false;
+    if (b.disabled || b.getAttribute('aria-disabled') === 'true' || b.offsetParent === null) return false;
+    if (/disabled|inactive|busy|occupied|sold|band|selected/i.test(b.className)) return false;
+    return Number(getComputedStyle(b).opacity) > 0.6;
+  }`;
+  // "Ro'yxat" ko'rinishiga haqiqiy bosish bilan o'tamiz
+  const toList = async () => {
+    const t = page.getByText(/^\s*Ro.yxat\s*$/i).first();
+    if (await t.isVisible().catch(() => false)) await t.click({ timeout: 5000 }).catch(() => {});
+    await page.locator('button.seat-list__item').first().waitFor({ timeout: 6000 }).catch(() => {});
+    await sleep(500);
+  };
   const wagons = await page.locator('.cars__card').count();
   for (let w = 0; w < Math.max(1, wagons); w += 1) {
     if (wagons) {
-      await page.locator('.cars__card').nth(w).click();
-      await sleep(900);
+      await page.locator('.cars__card').nth(w).click({ timeout: 8000 }).catch(() => {});
+      await sleep(1000);
     }
-    // Ro'yxat ko'rinishi
-    await page.evaluate(() => {
-      const b = [...document.querySelectorAll('button, div, span')]
-        .find((x) => x.children.length < 3 && /^\s*Ro.yxat\s*$/i.test(x.innerText || '') && x.offsetParent !== null);
-      if (b) (b.closest('button') || b).click();
-    });
-    await sleep(700);
+    await toList();
     const picked = [];
     for (let k = 0; k < count; k += 1) {
-      const found = await page.evaluate((already) => {
+      // eslint-disable-next-line no-new-func
+      const found = await page.evaluate(({ already, fn }) => {
+        const free = new Function(`return ${fn}`)();
         const all = [...document.querySelectorAll('button.seat-list__item')];
-        const idx = all.findIndex((b) => {
-          const n = b.innerText.trim();
-          if (already.includes(n) || b.disabled || b.offsetParent === null) return false;
-          if (/disabled|inactive|busy/i.test(b.className)) return false;
-          return Number(getComputedStyle(b).opacity) > 0.7;
-        });
+        const idx = all.findIndex((b) => !already.includes(b.innerText.trim()) && free(b));
         return idx < 0 ? null : { idx, num: all[idx].innerText.trim() };
-      }, picked);
+      }, { already: picked, fn: isFree });
       if (!found) break;
-      const num = found.num;
-      // Haqiqiy sichqoncha bosishi (Angular tanlovni shunda qabul qiladi)
-      await page.locator('button.seat-list__item').nth(found.idx).click({ timeout: 10_000 })
-        .catch(() => page.evaluate((i) => document.querySelectorAll('button.seat-list__item')[i].click(), found.idx));
-      picked.push(num);
-      await sleep(500);
+      await page.locator('button.seat-list__item').nth(found.idx).click({ timeout: 8000 });
+      await sleep(600);
+      // tanlov qabul qilinganini tekshirish: tugma "tanlangan" holatga o'tishi kerak
+      const ok = await page.evaluate((i) => {
+        const b = document.querySelectorAll('button.seat-list__item')[i];
+        return !!b && (/selected|active|checked|chosen/i.test(b.className) || b.getAttribute('aria-pressed') === 'true');
+      }, found.idx).catch(() => true);
+      if (!ok) console.log('[purchase] joy bosildi, lekin tanlangan belgisi ko\'rinmadi', found.num);
+      picked.push(found.num);
     }
     if (picked.length === count) {
-      const wagon = await page.evaluate(() => {
-        const h = [...document.querySelectorAll('strong, h3, h4, div')]
-          .find((x) => x.children.length === 0 && /^\d+\s*vagon$/i.test(x.innerText.trim()));
-        return h ? h.innerText.trim() : '';
-      });
+      const wagon = wagons ? await page.locator('.cars__card').nth(w).innerText().then((t) => (t.match(/\d+\s*vagon/i) || [''])[0]).catch(() => '') : '';
       return { wagon, seats: picked };
     }
-    // yetmadi — tanlanganlarni bekor qilib, keyingi vagonga
+    // tashxis uchun: joy tugmalarining sinflari (shaxsiy ma'lumot yo'q)
+    const diag = await page.evaluate(() => {
+      const all = [...document.querySelectorAll('button.seat-list__item')];
+      const sample = all.slice(0, 60).map((b) => `${b.innerText.trim()}:${b.className.replace(/seat-list__item/g, '').trim() || '-'}${b.disabled ? ':dis' : ''}`);
+      const other = [...document.querySelectorAll('[class*=seat]')].slice(0, 15).map((x) => `${x.tagName}.${String(x.className).slice(0, 60)}`);
+      return `list=${all.length} [${sample.join(' ')}] other=[${other.join(' | ')}]`;
+    }).catch(() => '');
+    console.log(`[purchase] ${w + 1}-vagonda joy topilmadi:`, diag.slice(0, 1500));
     for (const n of picked) {
       await page.evaluate((nn) => {
         const b = [...document.querySelectorAll('button.seat-list__item')].find((x) => x.innerText.trim() === nn);
@@ -709,4 +720,4 @@ async function refreshSession(auth) {
   }, { light: true });
 }
 
-module.exports = { refreshSession, fetchPassengers, startPurchase, confirmSms, closeSession, _login: login };
+module.exports = { refreshSession, fetchPassengers, startPurchase, confirmSms, closeSession, _login: login, _pickSeats: pickSeats };
