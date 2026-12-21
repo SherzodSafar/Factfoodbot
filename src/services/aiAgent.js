@@ -43,20 +43,22 @@ async function init() {
       // afzallik: barqaror (preview emas) yangi flash, keyin 2.5-flash, keyin lite variantlar
       candidates = [
         ...(process.env.GEMINI_MODEL && names.includes(process.env.GEMINI_MODEL) ? [process.env.GEMINI_MODEL] : []),
-        ...flash.filter((n) => !/lite|preview/.test(n)),
-        ...flash.filter((n) => /preview/.test(n) && !/lite/.test(n)),
-        ...flash.filter((n) => /lite/.test(n)),
-      ].filter((v, i, arr) => arr.indexOf(v) === i).slice(0, 6);
+        ...flash.filter((n) => !/lite|preview|omni/.test(n)),
+        ...flash.filter((n) => /lite/.test(n) && !/preview/.test(n)),
+        ...flash.filter((n) => /omni/.test(n)),
+        ...flash.filter((n) => /preview/.test(n)),
+      ].filter((v, i, arr) => arr.indexOf(v) === i).slice(0, 12);
       model = candidates[0] || '';
       if (!model) return false;
       // Rasm bilan sinov so'rovi
       const png1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
       const t = await ask([{ text: 'Reply with JSON {"action":"done","reason":"ok"}' }, { inline_data: { mime_type: 'image/png', data: png1 } }]).catch((e) => ({ err: e.message }));
       if (!t || t.err) {
-        console.error('[ai] sinov so\'rovi xato:', t && t.err);
-        return false;
+        // Gemini vaqtincha band/limitda — baribir yoqiq qoldiramiz, kerak bo'lganda qayta urinadi
+        console.error('[ai] sinov so\'rovi xato (vaqtincha):', t && t.err);
+        return true;
       }
-      console.log('[ai] Gemini tayyor, model:', model, `(${names.length} ta model), sinov: ${JSON.stringify(t)}`);
+      console.log('[ai] Gemini tayyor, model:', model, `(${candidates.length} nomzod: ${candidates.join(', ')}), sinov: ${JSON.stringify(t)}`);
       return true;
     } catch (e) {
       console.error('[ai] ulanish xatosi:', e.message);
