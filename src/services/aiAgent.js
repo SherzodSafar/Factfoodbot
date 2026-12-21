@@ -39,8 +39,16 @@ async function init() {
           if (hit) { model = hit; break; }
         }
       }
-      console.log('[ai] Gemini tayyor, model:', model || '—', `(${names.length} ta model)`);
-      return !!model;
+      if (!model) return false;
+      // Rasm bilan sinov so'rovi
+      const png1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+      const t = await ask([{ text: 'Reply with JSON {"action":"done","reason":"ok"}' }, { inline_data: { mime_type: 'image/png', data: png1 } }]).catch((e) => ({ err: e.message }));
+      if (!t || t.err) {
+        console.error('[ai] sinov so\'rovi xato:', t && t.err);
+        return false;
+      }
+      console.log('[ai] Gemini tayyor, model:', model, `(${names.length} ta model), sinov: ${JSON.stringify(t)}`);
+      return true;
     } catch (e) {
       console.error('[ai] ulanish xatosi:', e.message);
       return false;
