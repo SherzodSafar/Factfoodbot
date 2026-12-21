@@ -22,7 +22,10 @@ function proxyOption() {
 }
 
 let launching = null;
+let recycling = null; // brauzer xotirani bo'shatish uchun yopilayotgan payt
+let contextStartedAt = 0;
 async function getContext() {
+  if (recycling) await recycling;
   if (context) return context;
   if (launching) return launching;
   launching = launchContext().finally(() => { launching = null; });
@@ -45,7 +48,9 @@ async function launchContext() {
       '--disable-background-networking', '--disable-component-update', '--mute-audio',
     ],
   });
-  context.on('close', () => { context = null; });
+  contextStartedAt = Date.now();
+  const ctx = context;
+  ctx.on('close', () => { if (context === ctx) context = null; });
   await context.addInitScript(() => {
     try { localStorage.setItem('cookie_consent_accepted', 'true'); } catch (e) { /* */ }
   });
@@ -345,6 +350,43 @@ function scheduleIdle() {
   }
 }
 
+/**
+ * Server xotirasi (konteyner bo'yicha, MB). Chrome jarayonlari ham shunga kiradi.
+ * Fayl keshi (inactive_file) hisobga olinmaydi, chunki u kerak bo'lsa o'zi bo'shaydi.
+ */
+const fs = require('fs');
+function containerMemMB() {
+  const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return null; } };
+  let used = read('/sys/fs/cgroup/memory.current');
+  let stat = read('/sys/fs/cgroup/memory.stat');
+  if (used == null) {
+    used = read('/sys/fs/cgroup/memory/memory.usage_in_bytes');
+    stat = read('/sys/fs/cgroup/memory/memory.stat');
+  }
+  if (used == null) return null;
+  const m = stat && stat.match(/^(?:total_)?inactive_file (\d+)/m);
+  return Math.round((Number(used) - (m ? Number(m[1]) : 0)) / 1048576);
+}
+
+// Uzoq ishlagan Chrome xotirani asta-sekin to'ldirib boradi va 512 MB serverni
+// to'xtatib qo'yadi (OOM). Shuning uchun qidiruvlar oralig'ida, hech qanday bron yoki
+// SMS kutish bo'lmaganda, brauzerni vaqti-vaqti bilan yopib, toza holda qayta ochamiz.
+const RECYCLE_MB = Number(process.env.BROWSER_RECYCLE_MB) || 390;
+const RECYCLE_MIN = Number(process.env.BROWSER_RECYCLE_MIN) || 30;
+function maybeRecycle() {
+  if (!context || recycling || launching) return;
+  if (pending > 0 || holds > 0 || tasks.length || exclusiveActive) return;
+  const mem = containerMemMB();
+  const ageMin = (Date.now() - contextStartedAt) / 60_000;
+  const tooBig = mem != null && mem >= RECYCLE_MB;
+  if (!tooBig && ageMin < RECYCLE_MIN) return;
+  console.log(`[mem] brauzer qayta ochiladi: ${mem == null ? '?' : mem} MB, ${Math.round(ageMin)} daqiqa ishladi`);
+  recycling = close()
+    .catch(() => {})
+    .then(() => { if (global.gc) global.gc(); })
+    .finally(() => { recycling = null; });
+}
+
 let exclusiveActive = false;
 function pump() {
   while (tasks.length && !exclusiveActive) {
@@ -362,6 +404,7 @@ function pump() {
         pending -= 1;
         pump();
         scheduleIdle();
+        maybeRecycle();
       });
   }
 }
@@ -413,7 +456,11 @@ function hold() { holds += 1; }
 function release() { holds = Math.max(0, holds - 1); scheduleIdle(); }
 
 async function close() {
-  slots.forEach((x) => { x.page = null; x.route = null; });
+  for (const x of slots) {
+    if (x.page) await x.page.close().catch(() => {});
+    x.page = null;
+    x.route = null;
+  }
   const c = context;
   context = null;
   if (c) await c.close().catch(() => {});
@@ -421,4 +468,5 @@ async function close() {
 
 module.exports = {
   searchTrains, close, norm, sleep, newPage, searchOnPage, runExclusive, hold, release,
+  containerMemMB,
 };

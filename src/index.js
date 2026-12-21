@@ -102,7 +102,8 @@ process.on('unhandledRejection', (e) => console.error('[unhandledRejection]', e 
 process.on('uncaughtException', (e) => console.error('[uncaughtException]', e && e.message ? e.message.split('\n')[0] : e));
 setInterval(() => {
   const m = process.memoryUsage();
-  console.log(`[mem] node ${Math.round(m.rss / 1048576)} MB`);
+  const total = scraper.containerMemMB();
+  console.log(`[mem] node ${Math.round(m.rss / 1048576)} MB${total != null ? `, jami ${total} MB` : ''}`);
 }, 15 * 60_000);
 
 process.once('SIGINT', () => shutdown('SIGINT'));
