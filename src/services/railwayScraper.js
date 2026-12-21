@@ -345,8 +345,9 @@ function scheduleIdle() {
   }
 }
 
+let exclusiveActive = false;
 function pump() {
-  while (tasks.length) {
+  while (tasks.length && !exclusiveActive) {
     const t = tasks[0];
     const slot = pickSlot(t.route);
     if (!slot) return;
@@ -374,12 +375,35 @@ function searchTrains(from, to, dateStr, opts = {}) {
 }
 
 /** Bron/kirish kabi brauzer bilan ishlaydigan uzun vazifalar (qidiruvlar bilan parallel) */
+async function waitSearchesIdle(maxMs = 120_000) {
+  const until = Date.now() + maxMs;
+  while (slots.some((x) => x.busy) && Date.now() < until) await sleep(500);
+}
+
+/**
+ * Bron/kirish kabi uzun vazifalar. Server xotirasi kichik (512 MB), shuning uchun
+ * bu vaqtda qidiruvlar to'xtatiladi, iliq sahifalar yopiladi va brauzer toza holda ishga tushadi.
+ */
 function runExclusive(fn) {
   pending += 1;
   if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-  const run = exclusive.then(fn);
+  const run = exclusive.then(async () => {
+    exclusiveActive = true;
+    await waitSearchesIdle();
+    for (const x of slots) {
+      if (x.page) await x.page.close().catch(() => {});
+      x.page = null;
+      x.route = null;
+    }
+    // SMS kutilayotgan bron bo'lmasa — brauzerni qayta ishga tushirib, xotirani bo'shatamiz
+    if (holds === 0) await close();
+    if (global.gc) global.gc();
+    return fn();
+  });
   exclusive = run.catch(() => {}).then(() => {
+    exclusiveActive = false;
     pending -= 1;
+    pump();
     scheduleIdle();
   });
   return run;

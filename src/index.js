@@ -51,6 +51,7 @@ async function main() {
 
   monitor.start(bot);
   require('./services/autoBuy').startKeepalive(bot);
+  require('./services/autoBuy').recoverInterrupted(bot).catch(() => {});
   require('./services/aiAgent').init().catch(() => {});
 
   // Ishga tushganda bir marta sinov qidiruvi — saytdan o'qish ishlayotganini logda ko'rsatadi

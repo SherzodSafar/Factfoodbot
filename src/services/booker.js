@@ -464,7 +464,7 @@ async function choosePassenger(page, index, fio) {
  * 1-bosqich: kirish → bron → to'lov sahifasi → karta → "To'lash" → SMS kutish.
  * Natija: { page, orderId, expiresAt, summary } — SMS kodi confirmSms() ga beriladi.
  */
-async function startPurchase({ auth, notify, card, expiry, watch, train, className, passengers, signal, onAi }) {
+async function startPurchase({ auth, notify, card, expiry, watch, train, className, passengers, signal, onAi, onStep }) {
   return scraper.runExclusive(async () => {
     if (signal && signal.cancelled) throw new Error('to\'xtatildi');
     let page = await scraper.newPage();
@@ -480,6 +480,7 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
     /** Bosqich: avval kod bajaradi, eplay olmasa — sun'iy intellekt (Gemini) davom ettiradi */
     const stage = async (name, scripted, goal, check, maxSteps = 12) => {
       step = name;
+      if (onStep) onStep(name);
       stopIf();
       try {
         await scripted();
@@ -511,12 +512,14 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
       }
     };
     try {
+      if (onStep) onStep('saytga kirish');
       page = await doLogin(page, auth, notify);
       if (signal) signal.page = page;
       stopIf();
       page.on('response', onResp);
       page.setDefaultTimeout(20_000);
       step = 'poyezdlarni qidirish';
+      if (onStep) onStep(step);
       await scraper.searchOnPage(page, watch.fromCity, watch.toCity, watch.date);
 
       const onCars = async () => /cars-page/.test(page.url()) && (await page.locator('.car-types__card').count()) > 0;
@@ -603,6 +606,7 @@ async function startPurchase({ auth, notify, card, expiry, watch, train, classNa
 
       // Karta — faqat kod kiritadi (sun'iy intellektga ko'rsatilmaydi)
       step = 'kartani kiritish';
+      if (onStep) onStep(step);
       await sleep(1200);
       const cardInput = page.locator('input[placeholder*="____"]').first();
       await cardInput.click();
