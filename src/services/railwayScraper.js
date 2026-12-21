@@ -384,7 +384,7 @@ async function waitSearchesIdle(maxMs = 120_000) {
  * Bron/kirish kabi uzun vazifalar. Server xotirasi kichik (512 MB), shuning uchun
  * bu vaqtda qidiruvlar to'xtatiladi, iliq sahifalar yopiladi va brauzer toza holda ishga tushadi.
  */
-function runExclusive(fn) {
+function runExclusive(fn, opts = {}) {
   pending += 1;
   if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
   const run = exclusive.then(async () => {
@@ -396,7 +396,7 @@ function runExclusive(fn) {
       x.route = null;
     }
     // SMS kutilayotgan bron bo'lmasa — brauzerni qayta ishga tushirib, xotirani bo'shatamiz
-    if (holds === 0) await close();
+    if (holds === 0 && !opts.light) await close();
     if (global.gc) global.gc();
     return fn();
   });

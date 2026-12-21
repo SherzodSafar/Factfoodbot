@@ -207,7 +207,9 @@ function startKeepalive(bot) {
       }
     }
   };
-  setInterval(() => { tick().catch((e) => console.error('[session] keepalive', e.message)); }, 8 * 60_000);
+  const run = () => tick().catch((e) => console.error('[session] keepalive', e.message));
+  setTimeout(run, 20_000); // ishga tushishi bilan darhol
+  setInterval(run, 4 * 60_000);
 }
 
 /** «⛔ To'xtatish» tugmasi: bajarilayotgan xarid yoki SMS kutilayotgan bronni bekor qiladi */

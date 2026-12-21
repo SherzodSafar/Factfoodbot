@@ -706,7 +706,7 @@ async function refreshSession(auth) {
     } finally {
       await page.close().catch(() => {});
     }
-  });
+  }, { light: true });
 }
 
 module.exports = { refreshSession, fetchPassengers, startPurchase, confirmSms, closeSession, _login: login };
