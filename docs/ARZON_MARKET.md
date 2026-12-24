@@ -102,3 +102,10 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - Elektr ko'rpacha: Sybozor guruhidagi yangi kreativga (17.12) ikkala narx (1 kishilik 150×70 — 199 000; 2 kishilik 180×150 — 399 000) butun video davomida yozildi. Kampaniya «Elektr Ko'rpacha - ayol» (120257337677130012), ad set 120257337678320012 ga yangi reklama 120258072710210012 qo'shildi (forma 1129692386111846). IG izohlari reklama tasdiqlangach o'chiriladi.
 - Yordamchi (Mini App AI): Gemini band bo'lsa keyingi modelga o'tadi — flash-lite-latest → 3.5-flash-lite → 3.1-flash-lite → flash-latest (ai_lib, ig_lib, malika_lib).
 - ChiptaRadar: temir yo'l sayti yangi anti-bot tekshiruvi (RISK_FLOW_REQUIRED) qo'ydi; aylanib o'tilmaydi. Bot 30 daqiqa kutib qayta urinadi, foydalanuvchiga tushunarli matn ko'rsatadi, KZ yo'nalishlari ishlayveradi.
+
+### 24.12 — kreativlar va guruh postlari
+- **Suv belgisi qoidasi:** @ArzonMarketim_bot yozuvi videoning butun yuzasi bo'ylab yuradi (tepadan pastgacha, chapdan o'ngga); faqat bir chetda turmasin.
+- Yangi videolar (ElevenLabs ovozi, yangi muqova) mavjud kampaniyalarga qo'shildi: kamera 120258173789260012, chexol 3×5 120258173790560012, brezent 6×7 120258173791580012. Byudjet o'zgarmagan, formalar eski.
+- `kr_lib.php`: `kr_ins()` — reklama bo'yicha oxirgi 14 to'liq kun sarfi/lidi (4 soatda bir); `kr_rank($pid)` — mahsulotning faol reklama videolari, eng arzon lid birinchi (kamida `KR_MIN`=20 lid); `kr_pick()` — navbat: eng yaxshisi ↔ qolganlari.
+- Guruhga mahsulot posti va jamlanma shu videoni oladi (`pst_ad_video`); mahsulotning faol reklamasi bo'lmasa — odatdagi media.
+- Botda «🎬 Kreativlar»: avval kampaniya tanlanadi, keyin Data kanaldagi postlarga havolalar; fayl faqat «📥 chatga yuborish» bosilganda keladi.
