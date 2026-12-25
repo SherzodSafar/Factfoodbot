@@ -112,7 +112,10 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 
 ### 25.12 — yechish jarayoni va karta solishtiruvi
 - **Muammo:** Sybozor ba'zan to'langan summani «yechish jarayonida»dan olib tashlamaydi, bot kutilayotgan pulni ortiqcha ko'rsatardi.
-- `sc_lib.php`: kartaga Sybozor to'lovi (ALIF … U2U) tushganda summasi ikkala profilning ochiq so'rovlari yig'indisiga teng bo'lsa (±1 500 so'm), so'rovlar to'langan hisoblanadi: «jarayonda»dan ayirilib, «yechilgan»ga qo'shiladi va Moliyaga kirim yoziladi. Sybozor keyin o'zi yopsa — ikkinchi marta yozilmaydi. Mos kelmasa hech narsa ayirilmaydi, adminga xabar boradi.
+- **QOIDA (25.12 kechqurun, egasining talabi):** pul faqat KARTAGA tushganda «yechilgan» bo'ladi va Moliyaga kirim yoziladi. Sybozor «to'landi» deb yopishi kirim emas.
+- `sc_lib.php` holati `sy_card.json`: `wait` (kartaga tushishi kutilayotganlar), `stuck` (kartaga tushgan, Sybozor hali «jarayonda» deydi), `free` (mos kelmagan kirimlar). Kirim kutilayotgan summalar yig'indisiga teng bo'lsa (±1 500), yopiladi; bo'lingan to'lovlar qo'shib solishtiriladi; xabari kelmagan kirim karta qoldig'idan topiladi.
+- Ogohlantirish: Sybozor yopganidan 1 soat keyin kartada kirim bo'lmasa — 🚨; ish kunlari 18:00 dan keyin kutilayotgan pul uchun kunlik ⏰; karta 3 soat o'qilmasa — ⚠️. «✅ Bu pul menga tushgan» tugmasi (`tgt:scpaid`) qo'lda yopadi.
+- **Tarix 13.11–25.12:** 11.12 to'lovining xabari kelmagan, lekin qoldiq oshgan (tushgan). 14.12 va 16.12 da kartaga Sybozor yozganidan ko'p tushgan (+92 000, +2 424 000). 25.12 da 1 271 000 tushmagan — birinchi shunday holat.
 - Tekshirish: ochiq so'rov bor paytda 13:00–18:00 da har 10 daqiqa, 8:00–22:59 ning qolgan qismida soatiga bir marta. Karta xabarlari faqat o'qiladi. Holat: `tgt_data/sy_card.json`; `sy_balance.json` xom holicha qoladi, ko'rsatishda `sc_fix()`.
 - Uzum: yangi havolalar bitta kampaniyada (120258051558680012) parallel yoqiladi, har havolaga alohida sarf chegarasi va klik chegarasi (2 sent).
 - Kamera: 2 turi bor — Wi-Fi va SIM-karta (4G), narxi bir xil; reklamada ikkalasi aytiladi.
