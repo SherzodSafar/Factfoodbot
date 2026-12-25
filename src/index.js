@@ -75,6 +75,10 @@ async function main() {
       }
     }
   }, 20_000);
+  // Bir martalik tashxis: kirish sahifasidagi usullarni logga yozish (hech narsa bosilmaydi)
+  if (process.env.LOGIN_PROBE !== '0') {
+    setTimeout(() => require('./services/loginProbe').probeLoginPage().catch((e) => console.log('[login-page] xato:', e.message)), 150_000);
+  }
   // Telegram vaqtincha javob bermasa — qayta urinib ko'ramiz, bot o'chib qolmaydi
   for (let attempt = 1; ; attempt += 1) {
     try {
