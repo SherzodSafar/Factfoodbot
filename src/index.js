@@ -37,6 +37,13 @@ async function main() {
   const users = await prisma.user.findMany({ orderBy: { id: 'asc' } });
   console.log(`[users] ${users.map((u) => `${u.telegramId}:${u.firstName || ''}:@${u.username || ''}`).join(' | ')}`);
   console.log(`[access] ${owners.length ? `faqat ${owners.join(',')}` : 'hamma uchun ochiq'}`);
+  // Chipta Radar ilovasiga bitta sinov qo'ng'irog'i (faqat egasi uchun, yuqoridagi filtr orqali)
+  bot.command('sinov_qongiroq', async (ctx) => {
+    const { sendPhoneAlert } = require('./services/phoneAlert');
+    const code = await sendPhoneAlert({ user: { telegramId: ctx.from.id } }, "Sinov qo'ng'irog'i Render botidan", 'Sinov: Toshkent → Urganch, 28.12.2026');
+    const why = { 200: 'navbatga qo\'yildi, bir daqiqa ichida telefon jiringlashi kerak', 404: 'bu Telegram hisobiga ulangan telefon topilmadi', 401: 'maxfiy kalit mos emas', 429: 'juda ko\'p so\'rov, birozdan keyin', 0: 'ilova manzili sozlanmagan', '-1': 'serverga ulanib bo\'lmadi' };
+    return ctx.reply(`📞 Sinov signali: ${code > 0 ? `HTTP ${code}` : 'yuborilmadi'} — ${why[code] || 'kutilmagan javob'}`);
+  });
   registerBotRoutes(bot);
 
   await bot.telegram.setMyCommands([
