@@ -5,6 +5,7 @@ const { searchTrains } = require('./railwayScraper');
 const { matchTrains, signature, newItems } = require('./matcher');
 const { watchTitle, trainsBlock } = require('../utils/format');
 const { todayStr } = require('../utils/date');
+const { sendPhoneAlert } = require('./phoneAlert');
 
 let running = false;
 let failStreak = 0;
@@ -58,6 +59,7 @@ async function sendFound(bot, watch, matched, fresh) {
   const text = `${header}\n\n${watchTitle(watch)}\n\n${trainsBlock(matched)}\n\n⚡️ Tezroq oling — joylar tez tugaydi.`;
   try {
     await bot.telegram.sendMessage(String(watch.user.telegramId), text, { parse_mode: 'HTML', ...buyKeyboard() });
+    if (fresh) sendPhoneAlert(watch, text).catch(() => {});
     return true;
   } catch (e) {
     // Foydalanuvchi botni bloklagan bo'lsa — kuzatuvni to'xtatamiz
