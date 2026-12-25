@@ -112,6 +112,46 @@ async function accountLabel(p) {
  * Telegram orqali kirish: saytdagi "Telegram bilan kirish" tugmasi → oauth.telegram.org oynasi
  * → telefon raqam → foydalanuvchi Telegram ilovasida so'rovni O'ZI tasdiqlaydi.
  */
+/**
+ * Tashxis: Telegram orqali kirish paytida saytning ko'rinmas robot tekshiruvi (reCAPTCHA)
+ * nima qilayotganini logga yozadi — so'rovlar, vaqt, tarmoq xatolari, konsol xabarlari.
+ * Hech narsaga aralashmaydi va tokenlarni yozmaydi; faqat sababni aniqlash uchun.
+ */
+function startRecaptchaDiag(page) {
+  const t0 = Date.now();
+  const ev = [];
+  const ctx = page.context();
+  const short = (u) => { try { const x = new URL(u); return `${x.host}${x.pathname}`.slice(0, 80); } catch (e) { return String(u).slice(0, 80); } };
+  const isRc = (u) => /recaptcha|gstatic\.com\/recaptcha/.test(u);
+  const at = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
+  const onReq = (r) => { if (isRc(r.url())) ev.push(`${at()} → ${r.method()} ${short(r.url())}`); };
+  const onRes = (r) => { if (isRc(r.url())) ev.push(`${at()} ← ${r.status()} ${short(r.url())}`); };
+  const onFail = (r) => { if (isRc(r.url())) ev.push(`${at()} ✗ ${short(r.url())} ${(r.failure() && r.failure().errorText) || ''}`); };
+  const onCon = (m) => { const t = m.text(); if (/captcha|recaptcha|timed out|robot/i.test(t)) ev.push(`${at()} konsol: ${t.replace(/\s+/g, ' ').slice(0, 140)}`); };
+  ctx.on('request', onReq);
+  ctx.on('response', onRes);
+  ctx.on('requestfailed', onFail);
+  page.on('console', onCon);
+  return {
+    async dump(label) {
+      ctx.off('request', onReq);
+      ctx.off('response', onRes);
+      ctx.off('requestfailed', onFail);
+      page.off('console', onCon);
+      let state = '';
+      try {
+        state = await page.evaluate(() => {
+          const frames = [...document.querySelectorAll('iframe')].map((f) => f.getAttribute('src') || '').filter((u) => /recaptcha/.test(u));
+          const kinds = frames.map((u) => (/bframe/.test(u) ? 'bframe(topishmoq)' : (/anchor/.test(u) ? 'anchor' : 'boshqa')));
+          return `grecaptcha=${typeof window.grecaptcha} iframes=[${kinds.join(',')}]`;
+        });
+      } catch (e) { state = `sahifa holati olinmadi: ${e.message.split('\n')[0]}`; }
+      console.log(`[recaptcha] ${label}: ${state}; ${ev.length} ta hodisa, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+      for (const line of ev.slice(-40)) console.log(`[recaptcha] ${line}`);
+    },
+  };
+}
+
 async function telegramLogin(page, phone, notify, signal, opts = {}) {
   const stopIf = () => { if (signal && signal.cancelled) throw new Error('to\'xtatildi'); };
   const apiLog = [];
@@ -123,8 +163,10 @@ async function telegramLogin(page, phone, notify, signal, opts = {}) {
     apiLog.push(`${r.request().method()} ${u.replace(/^https?:\/\/[^/]+/, '')} → ${r.status()}${body ? ` ${body}` : ''}`);
   };
   page.on('response', onResp);
+  const rcDiag = startRecaptchaDiag(page);
   const fail = async (msg) => {
     page.off('response', onResp);
+    await rcDiag.dump('kirish muvaffaqiyatsiz').catch(() => {});
     const err = new Error(msg);
     err.apiLog = apiLog.slice(-8).join('\n');
     try { err.screenshot = await page.screenshot({ type: 'jpeg', quality: 60 }); } catch (x) { /* */ }
@@ -279,6 +321,7 @@ async function telegramLogin(page, phone, notify, signal, opts = {}) {
   } else if (!popup.isClosed()) {
     await popup.close().catch(() => {});
   }
+  await rcDiag.dump('kirish muvaffaqiyatli').catch(() => {});
   loggedPage.accountLabel = await accountLabel(loggedPage);
   console.log('[tg-login] OK, hisob:', loggedPage.accountLabel);
   await sleep(1000);
