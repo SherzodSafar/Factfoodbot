@@ -8,8 +8,8 @@ module.exports = {
   // Bot egasi (ixtiyoriy): xatoliklar haqida shu Telegram ID ga xabar boradi
   ADMIN_ID: process.env.ADMIN_ID ? String(process.env.ADMIN_ID) : null,
 
-  // Kuzatuv oralig'i (daqiqa). Saytni ortiqcha yuklamaslik uchun 2 dan kam qilmang.
-  CHECK_INTERVAL_MIN: Math.max(2, num(process.env.CHECK_INTERVAL_MIN, 3)),
+  // Kuzatuv oralig'i (daqiqa). Saytni ortiqcha yuklamaslik uchun 1 dan kam qilmang.
+  CHECK_INTERVAL_MIN: Math.max(1, num(process.env.CHECK_INTERVAL_MIN, 3)),
   // Bitta foydalanuvchi uchun maksimal faol kuzatuvlar soni
   MAX_WATCHES_PER_USER: num(process.env.MAX_WATCHES_PER_USER, 10),
   // Necha kun oldinga chipta qidirish mumkin
