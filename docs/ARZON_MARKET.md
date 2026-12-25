@@ -109,3 +109,10 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - `kr_lib.php`: `kr_ins()` — reklama bo'yicha oxirgi 14 to'liq kun sarfi/lidi (4 soatda bir); `kr_rank($pid)` — mahsulotning faol reklama videolari, eng arzon lid birinchi (kamida `KR_MIN`=20 lid); `kr_pick()` — navbat: eng yaxshisi ↔ qolganlari.
 - Guruhga mahsulot posti va jamlanma shu videoni oladi (`pst_ad_video`); mahsulotning faol reklamasi bo'lmasa — odatdagi media.
 - Botda «🎬 Kreativlar»: avval kampaniya tanlanadi, keyin Data kanaldagi postlarga havolalar; fayl faqat «📥 chatga yuborish» bosilganda keladi.
+
+### 25.12 — yechish jarayoni va karta solishtiruvi
+- **Muammo:** Sybozor ba'zan to'langan summani «yechish jarayonida»dan olib tashlamaydi, bot kutilayotgan pulni ortiqcha ko'rsatardi.
+- `sc_lib.php`: kartaga Sybozor to'lovi (ALIF … U2U) tushganda summasi ikkala profilning ochiq so'rovlari yig'indisiga teng bo'lsa (±1 500 so'm), so'rovlar to'langan hisoblanadi: «jarayonda»dan ayirilib, «yechilgan»ga qo'shiladi va Moliyaga kirim yoziladi. Sybozor keyin o'zi yopsa — ikkinchi marta yozilmaydi. Mos kelmasa hech narsa ayirilmaydi, adminga xabar boradi.
+- Tekshirish: ochiq so'rov bor paytda 13:00–18:00 da har 10 daqiqa, 8:00–22:59 ning qolgan qismida soatiga bir marta. Karta xabarlari faqat o'qiladi. Holat: `tgt_data/sy_card.json`; `sy_balance.json` xom holicha qoladi, ko'rsatishda `sc_fix()`.
+- Uzum: yangi havolalar bitta kampaniyada (120258051558680012) parallel yoqiladi, har havolaga alohida sarf chegarasi va klik chegarasi (2 sent).
+- Kamera: 2 turi bor — Wi-Fi va SIM-karta (4G), narxi bir xil; reklamada ikkalasi aytiladi.
