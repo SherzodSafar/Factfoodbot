@@ -18,14 +18,14 @@ async function sendPhoneAlert(watch, text) {
   if (!url || !secret) return false;
   const body = {
     chat: String(watch.user.telegramId),
-    title: `${watch.fromCity} → ${watch.toCity}, ${dmy(watch.date)}`,
-    text: plain(text).slice(0, 1500),
+    title: `${watch.fromCity} → ${watch.toCity}, ${dmy(watch.date)}`.slice(0, 120),
+    text: plain(text).slice(0, 2000),
     intl: false,
   };
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Secret': secret },
+      headers: { 'Content-Type': 'application/json', 'X-App-Secret': secret },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
     });
