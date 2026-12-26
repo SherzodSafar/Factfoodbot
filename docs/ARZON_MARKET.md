@@ -119,3 +119,9 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - Tekshirish: ochiq so'rov bor paytda 13:00–18:00 da har 10 daqiqa, 8:00–22:59 ning qolgan qismida soatiga bir marta. Karta xabarlari faqat o'qiladi. Holat: `tgt_data/sy_card.json`; `sy_balance.json` xom holicha qoladi, ko'rsatishda `sc_fix()`.
 - Uzum: yangi havolalar bitta kampaniyada (120258051558680012) parallel yoqiladi, har havolaga alohida sarf chegarasi va klik chegarasi (2 sent).
 - Kamera: 2 turi bor — Wi-Fi va SIM-karta (4G), narxi bir xil; reklamada ikkalasi aytiladi.
+
+### 26.12 — Uzum reklamasi to'xtatildi
+- Uzum taklif havolalarini reklama qilish, guruh yoki ochiq sahifaga qo'yish aksiya ofertasida taqiqlangan (2.12, 2.17-band). Reklama, guruh avtoposti va izoh yordamchisi o'chirilgan. Bankning yozma ruxsatisiz qayta yoqilmaydi; yuqoridagi «yangi havolalar parallel yoqiladi» qoidasi bekor.
+
+### Foydali saytlar
+- https://promokodlar24.uz/ — Uzum Market promokodlari va chegirma kodlari (foydalanuvchi tavsiyasi; kodlar ishlashi tekshirilmagan). Uzum Market'dan xarid oldidan qaraladi.
