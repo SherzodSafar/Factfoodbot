@@ -125,3 +125,6 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 
 ### Foydali saytlar
 - https://promokodlar24.uz/ — Uzum Market promokodlari va chegirma kodlari (foydalanuvchi tavsiyasi; kodlar ishlashi tekshirilmagan). Uzum Market'dan xarid oldidan qaraladi.
+
+### Reklama izohlari
+- Mahsulot reklamalarida Instagram izohlari DOIM OCHIQ turadi (foydalanuvchi, 26.12). Yangi reklama yoqilganda izoh yopilmaydi; `is_comment_enabled` tekshiriladi.
