@@ -128,3 +128,8 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 
 ### Reklama izohlari
 - Mahsulot reklamalarida Instagram izohlari DOIM OCHIQ turadi (foydalanuvchi, 26.12). Yangi reklama yoqilganda izoh yopilmaydi; `is_comment_enabled` tekshiriladi.
+
+### 27.12 — sayt reklamasini toza hisoblash
+- Sayt reklamasi buyurtmalari `leads.json` dagi `ref` bo'yicha ajratiladi: `fbsayt` (6×7), `fbchexol`, `fbakkum` — pullik; bo'sh yoki `ig` — bepul. Telefon + vaqt orqali Sybozor buyurtmasiga ulanadi. Bepul manba qo'shilmaydi.
+- 6×7, 19–22.12: sayt 83 lid, 11 yetkazilgan; Meta forma 251 lid, 13 yetkazilgan (27.12 holati).
+- 27.12: 6×7 qiziqish sinovi va arra to'xtatildi, akkumulyator $12 → $14.
