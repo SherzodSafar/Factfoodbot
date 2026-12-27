@@ -133,3 +133,7 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - Sayt reklamasi buyurtmalari `leads.json` dagi `ref` bo'yicha ajratiladi: `fbsayt` (6×7), `fbchexol`, `fbakkum` — pullik; bo'sh yoki `ig` — bepul. Telefon + vaqt orqali Sybozor buyurtmasiga ulanadi. Bepul manba qo'shilmaydi.
 - 6×7, 19–22.12: sayt 83 lid, 11 yetkazilgan; Meta forma 251 lid, 13 yetkazilgan (27.12 holati).
 - 27.12: 6×7 qiziqish sinovi va arra to'xtatildi, akkumulyator $12 → $14.
+- **Hamma mahsulot uchun:** yetkazilish ulushi uch manbada ALOHIDA hisoblanadi — Meta forma · sayt reklamasi (pullik) · bepul; aniqlanmagani «manbasi noaniq». Aralashtirilmaydi. Kod: `att_lib.php` → `att_split()`, `att_split_text()`; har kecha botga yuboriladi (oxirgi 5 kun olinmaydi).
+- Kamera WiFi sayt sinovi 27.12 yoqildi: kampaniya 120258213748410012, `ref=fbkamera`, $10/kun.
+- **Muqova qoidasi:** har bir yangi reklama alohida ishlangan, e'tibor tortadigan muqova rasmi bilan yuklanadi. Ishlab turgan reklamaning rasmi almashtirilmaydi va o'sha guruhga yangi reklama qo'shilmaydi (o'rganish qaytadan boshlanadi) — yangi muqova yangi reklama ochilganda qo'yiladi.
+- Uzum sahifasi (mini app): botdagi jami bonus karta soni × 20 000 dan farq qilsa, farqi «do'stlar va boshqa» (q) ga yoziladi, jami botdagi bilan bir xil bo'lishi shart.
