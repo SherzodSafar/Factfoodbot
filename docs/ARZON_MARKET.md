@@ -118,7 +118,7 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - **Tarix 13.11–25.12:** 11.12 to'lovining xabari kelmagan, lekin qoldiq oshgan (tushgan). Sybozorning yechish ro'yxati bilan solishtirildi: 15.12 da +92 000, 16.12 da +2 424 000 ko'p tushgan (14.12 to'lovi takror yuborilgan ko'rinadi, 136 000 so'rov esa tushmagan ko'rinadi — taxmin). 25.12 da 1 271 000 tushmagan. Moliyaga `sy-fix-*` yozuvlari kiritildi: takrorlar chiqarildi, ortiqcha pul «Sybozor ortiqcha to'lovi» toifasida. Admin javobi kutilmoqda.
 - Tekshirish: ochiq so'rov bor paytda 13:00–18:00 da har 10 daqiqa, 8:00–22:59 ning qolgan qismida soatiga bir marta. Karta xabarlari faqat o'qiladi. Holat: `tgt_data/sy_card.json`; `sy_balance.json` xom holicha qoladi, ko'rsatishda `sc_fix()`.
 - Uzum: yangi havolalar bitta kampaniyada (120258051558680012) parallel yoqiladi, har havolaga alohida sarf chegarasi va klik chegarasi (2 sent).
-- Kamera: 2 turi bor — Wi-Fi va SIM-karta (4G), narxi bir xil; reklamada ikkalasi aytiladi.
+- Kamera: 2 turi bor — Wi-Fi va SIM-karta (4G), narxi bir xil; 28.12 gacha reklamada ikkalasi aytilardi.
 
 ### 26.12 — Uzum reklamasi to'xtatildi
 - Uzum taklif havolalarini reklama qilish, guruh yoki ochiq sahifaga qo'yish aksiya ofertasida taqiqlangan (2.12, 2.17-band). Reklama, guruh avtoposti va izoh yordamchisi o'chirilgan. Bankning yozma ruxsatisiz qayta yoqilmaydi; yuqoridagi «yangi havolalar parallel yoqiladi» qoidasi bekor.
@@ -140,4 +140,4 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - 28.12: Wi-Fi 4 kamerali videoregistrator (sid 129, pid 1798437909, 269k, kom. 40k) sayt sinovi: kampaniya 120258223577440012, guruh 120258223579280012, reklama 120258223593610012, `ref=fbreg`, $5/kun, Sybozor guruhi 45542-video montajsiz + alohida muqova («AYB KIMDA? KAMERA ISBOTLAYDI!»).
 - 28.12: akkumulyatorga hikoyachi ovozli yangi video qo'shildi (ElevenLabs, 39 s): reklama 120258227971400012, mavjud guruh 120257123922320012, forma 1765721445565127, byudjet $14 o'zgarmagan, muqova «O'T OLMAYAPTIMI? USTA CHAQIRMANG!». Eski reklama 120258018941330012 yonida ishlaydi (oldingi 7 kun CPL $0.32).
 - **Video uslubi (egasining talabi, 28.12):** qahramonlar ekranda gapirmaydi, faqat hikoyachi ovozi; Gemini ovozi ishlatilmaydi.
-- Kamera: SIM-kartali turi omborda tugagan (28.12, egasi aytdi), Wi-Fi qolgan. Forma va sayt reklamalarining videosida hali ikkala tur aytiladi; almashtirish egasining javobini kutmoqda.
+- Kamera 28.12: egasi SIM (4G) turi omborda tugaganini aytdi, reklama faqat Wi-Fi'ga o'tkazildi. Yangi reklamalar: forma 120258228457170012, sayt 120258228457180012 (byudjetlar $12 va $10 o'zgarmagan, muqova «HOVLIDA KIM BOR? TELEFON AYTADI!»). SIM aytilgan 120258173789260012, 120258106860320012, 120258213768790012 pauzada. Lidlar sid 123 (Wi-Fi) ga boradi; 4G mahsulot sid 124, pid 1797584768. 24.12-28.12 da yetkazilgan/jo'natilgan/yo'lda: Wi-Fi 26, 4G 20.
