@@ -137,3 +137,4 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - Kamera WiFi sayt sinovi 27.12 yoqildi: kampaniya 120258213748410012, `ref=fbkamera`, $10/kun.
 - **Muqova qoidasi:** har bir yangi reklama alohida ishlangan, e'tibor tortadigan muqova rasmi bilan yuklanadi. Ishlab turgan reklamaning rasmi almashtirilmaydi va o'sha guruhga yangi reklama qo'shilmaydi (o'rganish qaytadan boshlanadi) — yangi muqova yangi reklama ochilganda qo'yiladi.
 - Uzum sahifasi (mini app): botdagi jami bonus karta soni × 20 000 dan farq qilsa, farqi «do'stlar va boshqa» (q) ga yoziladi, jami botdagi bilan bir xil bo'lishi shart.
+- 28.12: Wi-Fi 4 kamerali videoregistrator (sid 129, pid 1798437909, 269k, kom. 40k) sayt sinovi: kampaniya 120258223577440012, guruh 120258223579280012, reklama 120258223593610012, `ref=fbreg`, $5/kun, Sybozor guruhi 45542-video montajsiz + alohida muqova («AYB KIMDA? KAMERA ISBOTLAYDI!»).
