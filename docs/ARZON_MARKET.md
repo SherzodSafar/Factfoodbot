@@ -128,6 +128,9 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - https://promokodlar24.uz/ — Uzum Market promokodlari va chegirma kodlari (foydalanuvchi tavsiyasi; kodlar ishlashi tekshirilmagan). Uzum Market'dan xarid oldidan qaraladi.
 
 ### Reklama izohlari
+- Uzum izoh yordamchisi 29.12 da egasi so'rovi bilan QAYTA YOQILDI (`tgt_data/uzk.json` on=true, auto=true: yoniq Uzum reklamalari o'zi qo'shiladi, 3 daqiqada bir tekshiradi, Targenix'ning noto'g'ri «Directga yozdik» javobini o'chiradi). 6 ta e'tirozli izoh yashirilgan, id lari `uzk_hid.json` da (qaytarsa bo'ladi).
+- Uzum reklama matnini rasmiy tarifga moslash 30.12 ga qoldirilgan: naqd 10 mln (Uzum bankomati) + 2 mln (boshqa, shart bilan); Humo/Uzcard'ga 2 mln gacha bepul, keyin 0,2–0,9%; mikroqarzni kartaga o'tkazish 5%.
+- Tunda reklama o'chirilmaydi: 15–28.12 da 00–06 lid $0.36 (o'rtacha $0.34), yetkazilish 13,6% (o'rtacha 12,4%).
 - Mahsulot reklamalarida Instagram izohlari DOIM OCHIQ turadi (foydalanuvchi, 26.12). Yangi reklama yoqilganda izoh yopilmaydi; `is_comment_enabled` tekshiriladi.
 
 ### 27.12 — sayt reklamasini toza hisoblash
