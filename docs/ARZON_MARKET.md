@@ -79,7 +79,7 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 
 ## Video uslubi
 - Suzuvchi belgi: Telegram ko'k doira + «@ArzonMarketim_bot» (oq/qora chiziq yoki och fonda to'q yozuv), ekran bo'ylab sin-harakat. Yashil logo EMAS.
-- Ovoz: edge-tts uz-UZ-SardorNeural; orqa musiqa ovoz paytida pasayadi (sidechain), loudnorm -14 LUFS.
+- (Eski, 15.12: edge-tts Sardor. Hozirgi ovoz, muqova va majburiy gaplar: `.claude/skills/arzon-video`.) Orqa musiqa ovoz paytida pasayadi (sidechain), loudnorm -14 LUFS.
 - Faqat CC0 musiqa (reklama uchun).
 - Doimiy narx yozuvi (tepada qizil «599 000 so'm») + oxirida qizil narx banneri; aytilayotgan gaplar yozuv bo'lib chiqadi.
 - Buyurtma CTA ovozi kerak bo'lsa: saytdagi mahsulot videolaridan olish. Ovoz jinsini F0 bilan emas, QULOQ/ishonchli usul bilan tekshirish — 15.12 da 6×7 videosidagi (ed/in/a.mp4) ovoz «ayol» deb olingan, aslida ERKAK chiqdi. Keyingi safar ayol ovozi talab qilinsa, aniq tasdiqlash kerak.
@@ -147,5 +147,8 @@ Yangi sessiyada shu faylni o'qib, ishni davom ettiring. Bu faylga **hech qanday 
 - Kamera 28.12: egasi SIM (4G) turi omborda tugaganini aytdi, reklama faqat Wi-Fi'ga o'tkazildi. Yangi reklamalar: forma 120258228457170012, sayt 120258228457180012 (byudjetlar $12 va $10 o'zgarmagan, muqova «HOVLIDA KIM BOR? TELEFON AYTADI!»). SIM aytilgan 120258173789260012, 120258106860320012, 120258213768790012 pauzada. Lidlar sid 123 (Wi-Fi) ga boradi; 4G mahsulot sid 124, pid 1797584768. 24.12-28.12 da yetkazilgan/jo'natilgan/yo'lda: Wi-Fi 26, 4G 20.
 - Chexol 3×5 va brezent 6×7 (28.12): ElevenLabs ovozli hikoyachi videolar yangi reklama qilib qo'shildi. Chexol: forma 120258229108690012, sayt 120258229108680012; brezent: forma 120258229109250012, sayt 120258229109260012. Byudjetlar o'zgarmagan, eski reklamalar ishlab turadi. Admin (egasi orqali, 28.12): katta chexol tugagan (egasi taxminan 6×10 dedi), 3×5 va 6×7 ko'p.
 - ElevenLabs bepul tarif: bir vaqtda bitta ovoz; «busy» chiqsa bir necha daqiqadan keyin bittadan yuboriladi. 28.12 da ~314 kredit qoldi.
-- 30.12: Teleskop (sid 131, pid 1798607172, 269k, kom. 40k) sayt sinovi: kampaniya 120258264697060012, guruh 120258264703890012, `ref=fbteleskop`, $5/kun, 53 s ovozli video (pullik ElevenLabs, Dilzoda), muqova «TELEFONNI O‘ZI QO‘YADI!».
+- 30.12: Teleskop (sid 131, pid 1798607172, 269k, kom. 40k) sayt sinovi: kampaniya 120258264697060012, guruh 120258264703890012, `ref=fbtelesk`, $5/kun, 53 s ovozli video (pullik ElevenLabs, Dilzoda), muqova «TELEFONNI O‘ZI QO‘YADI!».
 - Lid sanash: Meta `lead` maydoni forma kampaniyalarida CAPI signalini ham qo'shib, ikki barobar ko'rsatadi. Forma uchun `onsite_conversion.lead_grouped`, sayt uchun `leads.json` dagi `ref` olinadi.
+- **Doimiy skilllar (30.12):** `.claude/skills/arzon-hisob` (raqam aytishdan oldin), `arzon-video` (mahsulot videosi va muqova), `arzon-reklama-yoqish` (yoqish ro'yxati).
+- **Manbalar (30.12):** yagona ro'yxat `sy_lib.php` → `SRC_ALL`; har buyurtma manbasi `sy_src_map()[id]['r']`. Oldin sayt/Direct buyurtmalari webhook nomi bilan kelsa (masalan «Kamera WIFI») formaga qo'shilib ketardi — tuzatildi. Direct lidi reklama izohi, istoriya, Aktual, post yoki o'zi yozganini `igx_orig()` aniqlaydi (`ig_orders.orig`).
+- `tgt_leads()` sayt kampaniyasida adashgan bitta forma lidi tushsa ham pixel sonini oladi; akkaunt jamida sayt lidlari `tgt_site_leads()` dan qo'shiladi.
