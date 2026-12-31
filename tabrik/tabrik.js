@@ -11,11 +11,11 @@ const TURLAR = [
 ];
 const YANGI_YIL = Date.parse('2027-01-01T00:00:00+05:00');
 const kam = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const toza = s => (s || '').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+const toza = s => [...(s || '').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069<>]/g, '').replace(/\s+/g, ' ').trim()].slice(0, 24).join('').trim();
 let H = {}, D;
 function oqi() {
-  const p = new URLSearchParams(location.hash.slice(1)), m = parseInt(p.get('m'), 10);
-  H = { k: toza(p.get('k')), d: toza(p.get('d')), m: TURLAR[m] ? m : 0 }; const sen = H.m === 2;
+  const p = hashOqi(), m = p.m;
+  H = { k: toza(p.k), d: toza(p.d), m: TURLAR[m] ? m : 0 }; const sen = H.m === 2;
   $('kirishKimga').textContent = (H.k ? H.k + ', ' + (sen ? 'senga' : 'sizga') : sen ? 'Senga' : 'Sizga') + ' sovg‘a bor';
   $('murojaat').textContent = (H.k ? H.k + ', ' : '') + (sen ? 'Yangi yiling bilan!' : 'Yangi yilingiz bilan!'); $('murojaat').classList.toggle('uzun', H.k.length > 5);
   $('matn').textContent = TURLAR[H.m][1];
@@ -65,7 +65,11 @@ $('qutiB').onclick = qutiOch;
 $('xushQayt').onclick = () => { clearTimeout(otish); D.qayt(); hol('oxir'); };
 document.querySelectorAll('a[data-h]').forEach(a => a.addEventListener('click', () => { clearTimeout(otish); hisob(a.dataset.h); }));
 (function joyla() { requestAnimationFrame(joyla); if (!D) return; const h = document.body.dataset.hol, b = $('qutiB'), q = D.qutiJoy(), k = q.bor && (h === 'oxir' || h === 'erkin'); b.hidden = !k; if (k) { const w = b.offsetWidth; b.style.transform = `translate(${Math.max(8, Math.min(innerWidth - w - 8, q.x - w / 2))}px,${q.y - 54}px)`; } })();
-hisobKor((t, o, u) => { $('stat').textContent = '👁 ' + o + ' · 🔁 ' + u; $('stat').setAttribute('aria-label', t + '. Batafsil'); $('stat').hidden = false; if (D) D.olcham(); });
+hisobKor((t, o, u) => { $('statS').textContent = o; $('stat').setAttribute('aria-label', 'Statistika: ' + t); $('stat').hidden = false; if (D) D.olcham(); });
+
+$('stat').onclick = () => { const f = $('statR'); if (!f.src) f.src = 'stat.html'; $('statD').showModal(); };
+$('statD').addEventListener('click', e => { if (e.target === $('statD')) $('statD').close(); });
+$('statY').onclick = () => $('statD').close();
 
 $('boshla').onclick = () => { hisob('uch'); musiqa(); hol('uch'); D.uch(); if (kam) D.ot(); };
 $('otkaz').onclick = () => D.ot();
@@ -90,7 +94,7 @@ sana(); setInterval(sana, 1000);
 let tanla = 0;
 TURLAR.forEach(([n], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => { tanla = i; yangila(); }; $('turlar').append(b); });
 function yangila() { [...$('turlar').children].forEach((b, i) => b.setAttribute('aria-pressed', i === tanla)); $('namuna').textContent = TURLAR[tanla][1]; $('xabar').textContent = ''; }
-function havola() { const p = new URLSearchParams(), k = toza($('iK').value), d = toza($('iD').value); if (k) p.set('k', k); if (d) p.set('d', d); if (tanla) p.set('m', tanla); p.set('u', 1); const s = p.toString().replace(/\+/g, '%20'); return location.origin + location.pathname + (s ? '#' + s : ''); }
+function havola() { return location.origin + location.pathname.replace(/[a-z]+\.html$/, '') + hashYasa(toza($('iK').value), toza($('iD').value), tanla); }
 function gap() { const k = toza($('iK').value), sen = tanla === 2; return '🎁 ' + (k ? k + ', ' + (sen ? 'senga' : 'sizga') : sen ? 'Senga' : 'Sizga') + ' Yangi yil sovg‘asi bor! Havolani ' + (sen ? 'och.' : 'oching.'); }
 function eslab() { try { localStorage.setItem('kimdan', toza($('iD').value)); } catch (e) {} }
 $('ochForma').onclick = () => { try { if (!$('iD').value) $('iD').value = localStorage.getItem('kimdan') || ''; } catch (e) {} yangila(); $('forma').showModal(); };
@@ -100,7 +104,7 @@ $('f').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagN
 $('tg').onclick = () => { eslab(); hisob('ulash'); location.href = 'https://t.me/share/url?url=' + encodeURIComponent(havola()) + '&text=' + encodeURIComponent(gap()); };
 $('nusxa').onclick = async () => { eslab(); hisob('ulash'); const m = gap() + '\n' + havola(); let ok = false; try { await navigator.clipboard.writeText(m); ok = true; } catch (e) { const t = document.createElement('textarea'); t.value = m; $('f').append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) {} t.remove(); } $('xabar').textContent = ok ? 'Nusxalandi. Istalgan suhbatga qo‘ying.' : 'Nusxalanmadi. Telegram tugmasidan foydalaning.'; };
 if (navigator.share) $('boshqa').onclick = async () => { eslab(); try { await navigator.share({ text: gap(), url: havola() }); hisob('ulash'); } catch (e) {} }; else { $('boshqa').hidden = true; $('boshqa').parentNode.style.gridTemplateColumns = '1fr'; }
-$('korish').onclick = () => { eslab(); const h = (havola().split('#')[1] || '').replace(/&?u=1/, ''); history.replaceState(null, '', location.pathname + (h ? '#' + h : '')); $('forma').close(); oqi(); hol('uch'); D.uch(); if (kam) D.ot(); };
+$('korish').onclick = () => { eslab(); const h = (havola().split('#')[1] || ''); history.replaceState(null, '', location.pathname + (h ? '#' + h : '')); $('forma').close(); oqi(); hol('uch'); D.uch(); if (kam) D.ot(); };
 addEventListener('hashchange', oqi);
 oqi(); ovozBelgi();
 const kuchsiz = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4;

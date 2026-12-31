@@ -11,12 +11,11 @@ const TURLAR = [
 ];
 const YANGI_YIL = Date.parse('2027-01-01T00:00:00+05:00');
 const kam = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const toza = s => (s || '').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+const toza = s => [...(s || '').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069<>]/g, '').replace(/\s+/g, ' ').trim()].slice(0, 24).join('').trim();
 let H = {};
 function oqi() {
-  let p; try { p = new URLSearchParams(location.hash.slice(1)); } catch (e) { p = new URLSearchParams(); }
-  const m = parseInt(p.get('m'), 10);
-  H = { k: toza(p.get('k')), d: toza(p.get('d')), m: TURLAR[m] ? m : 0 };
+  const p = hashOqi(), m = p.m;
+  H = { k: toza(p.k), d: toza(p.d), m: TURLAR[m] ? m : 0 };
   $('kirishKimga').textContent = H.k ? H.k + ', sizga sovg‘a bor' : 'Sizga sovg‘a bor';
   $('murojaat').textContent = H.k ? H.k + ', Yangi yilingiz bilan!' : 'Yangi yilingiz bilan!';
   if (H.m === 2) { $('kirishKimga').textContent = H.k ? H.k + ', senga sovg‘a bor' : 'Senga sovg‘a bor'; $('murojaat').textContent = H.k ? H.k + ', Yangi yiling bilan!' : 'Yangi yiling bilan!'; }
@@ -133,7 +132,7 @@ sana(); setInterval(sana, 1000);
 let tanla = 0;
 TURLAR.forEach(([n], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => { tanla = i; yangila(); }; $('turlar').append(b); });
 function yangila() { [...$('turlar').children].forEach((b, i) => b.setAttribute('aria-pressed', i === tanla)); $('namuna').textContent = TURLAR[tanla][1]; $('xabar').textContent = ''; }
-function havola() { const p = new URLSearchParams(), k = toza($('iK').value), d = toza($('iD').value); if (k) p.set('k', k); if (d) p.set('d', d); if (tanla) p.set('m', tanla); const s = p.toString().replace(/\+/g, '%20'); return location.origin + location.pathname + (s ? '#' + s : ''); }
+function havola() { return location.origin + location.pathname.replace(/[a-z]+\.html$/, '') + hashYasa(toza($('iK').value), toza($('iD').value), tanla); }
 function gap() { const k = toza($('iK').value), sen = tanla === 2; return '🎁 ' + (k ? k + ', ' + (sen ? 'senga' : 'sizga') : sen ? 'Senga' : 'Sizga') + ' Yangi yil sovg‘asi bor! Havolani ' + (sen ? 'och.' : 'oching.'); }
 function eslab() { try { localStorage.setItem('kimdan', toza($('iD').value)); } catch (e) {} }
 $('ochForma').onclick = () => { try { if (!$('iD').value) $('iD').value = localStorage.getItem('kimdan') || ''; } catch (e) {} yangila(); $('forma').showModal(); };

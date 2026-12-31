@@ -23,6 +23,8 @@
 <canvas id="dunyo" aria-label="Tungi Gurlan: bezatilgan ramz, logotip, Qorbobo va salyut"></canvas>
 <button id="ovoz" class="dumaloq" type="button"></button>
 
+<button id="stat" type="button" hidden>📊 <span id="statS"></span></button>
+
 <section id="kirish">
   <h1 id="kirishKimga"></h1>
   <button id="boshla" class="asosiy" type="button" disabled>Yuklanmoqda…</button>
@@ -34,7 +36,7 @@
   <h2 class="katta" id="murojaat"></h2>
   <p id="matn"></p>
   <p id="kimdan"></p>
-  <p class="sanoq"><span id="sanoqYozuv">Yangi yilgacha</span> <b id="sanoqVaqt"></b> <a id="stat" href="stat.html" hidden></a></p>
+  <p class="sanoq"><span id="sanoqYozuv">Yangi yilgacha</span> <b id="sanoqVaqt"></b></p>
   <div class="amal"><button id="ochForma" class="asosiy" type="button">O‘z nomimdan yuborish</button><button id="uchish" class="ikkinchi" type="button">O‘zim uchaman</button></div>
   <div class="biz"><a data-h="guruh" href="https://t.me/gurlan_elonlari">Guruhimiz</a><a data-h="kanal" href="https://t.me/GURLAN_ELONLAR">Kanalimiz</a></div>
 </main>
@@ -54,6 +56,8 @@
   <label id="tezlik"><span>Tezlik</span><input id="iT" type="range" min="0" max="100" value="40" aria-label="Uchish tezligi"><b id="tezlikN"></b></label>
   <button id="qayt" class="ikkinchi" type="button">Tabrikka qaytish</button>
 </div>
+
+<dialog id="statD" aria-label="Tabrik statistikasi"><iframe id="statR" title="Statistika"></iframe><button id="statY" class="asosiy" type="button">Yopish</button></dialog>
 
 <dialog id="forma" aria-labelledby="formaNom">
   <form method="dialog" id="f">
