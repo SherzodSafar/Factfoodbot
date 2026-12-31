@@ -86,13 +86,12 @@
     <fieldset><legend>Tabrik matni</legend><div id="turlar"></div></fieldset>
     <p id="namuna"></p>
     <button id="tg" class="asosiy" type="button">Telegram orqali yuborish</button>
-    <div class="ikki"><button id="nusxa" type="button">Havolani nusxalash</button><button id="boshqa" type="button">Boshqa ilova</button></div>
     <button id="korish" class="matnli" type="button">Avval o‘zim ko‘raman</button>
     <p id="xabar" role="status"></p>
   </form>
 </dialog>
 <script src="hisob.js"></script>
 <script src="oddiy.js"></script>
-<script>document.querySelectorAll('a[data-h]').forEach(a=>a.addEventListener('click',()=>hisob(a.dataset.h)));if(!document.referrer.includes(location.host))hisobKor(()=>{});['tg','nusxa','boshqa'].forEach(i=>document.getElementById(i).addEventListener('click',()=>hisob('ulash')))</script>
+<script>document.querySelectorAll('a[data-h]').forEach(a=>a.addEventListener('click',()=>hisob(a.dataset.h)));if(!document.referrer.includes(location.host))hisobKor(()=>{});document.getElementById('tg').addEventListener('click',()=>hisob('ulash'))</script>
 </body>
 </html>
