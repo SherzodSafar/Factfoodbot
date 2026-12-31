@@ -32,6 +32,7 @@
     <span id="sanoqYozuv">Yangi yilgacha</span><b id="sanoqVaqt"></b>
   </section>
   <div class="amal"><button id="ochForma" class="asosiy" type="button">O‘z nomimdan yuborish</button></div>
+<div class="biz" style="display:flex;gap:20px;margin-top:10px;font-weight:600"><a style="color:#a3242a" data-h="guruh" href="https://t.me/gurlan_elonlari">Guruhimiz</a><a style="color:#a3242a" data-h="kanal" href="https://t.me/GURLAN_ELONLAR">Kanalimiz</a></div>
 </main>
 
 <div class="shahar" id="shahar" aria-hidden="true"><svg viewBox="0 0 400 150">
@@ -90,6 +91,8 @@
     <p id="xabar" role="status"></p>
   </form>
 </dialog>
+<script src="hisob.js"></script>
 <script src="oddiy.js"></script>
+<script>document.querySelectorAll('a[data-h]').forEach(a=>a.addEventListener('click',()=>hisob(a.dataset.h)));if(!document.referrer.includes(location.host))hisobKor(()=>{});['tg','nusxa','boshqa'].forEach(i=>document.getElementById(i).addEventListener('click',()=>hisob('ulash')))</script>
 </body>
 </html>

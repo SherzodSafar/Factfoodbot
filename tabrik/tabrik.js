@@ -58,11 +58,21 @@ $('ovoz').onclick = () => { yoqiq = !yoqiq; if (AC) yoqiq ? AC.resume() : AC.sus
 document.addEventListener('visibilitychange', () => { if (AC && yoqiq) document.hidden ? AC.suspend() : AC.resume(); });
 
 /* ---------- Sahna va holatlar ---------- */
-$('boshla').onclick = () => { musiqa(); hol('uch'); D.uch(); if (kam) D.ot(); };
+/* sovg'a qutisi: ochiladi, keyin guruhga o'tadi */
+let otish;
+function qutiOch() { if (!D || !['oxir', 'erkin'].includes(document.body.dataset.hol)) return; hisob('quti'); D.qutiOch(); hol('quti'); clearTimeout(otish); otish = setTimeout(() => { if (document.body.dataset.hol === 'quti') { hisob('guruh'); location.href = 'https://t.me/gurlan_elonlari'; } }, 2300); }
+$('qutiB').onclick = qutiOch;
+$('xushQayt').onclick = () => { clearTimeout(otish); D.qayt(); hol('oxir'); };
+document.querySelectorAll('a[data-h]').forEach(a => a.addEventListener('click', () => { clearTimeout(otish); hisob(a.dataset.h); }));
+(function joyla() { requestAnimationFrame(joyla); if (!D) return; const h = document.body.dataset.hol, b = $('qutiB'), q = D.qutiJoy(), k = q.bor && (h === 'oxir' || h === 'erkin'); b.hidden = !k; if (k) { const w = b.offsetWidth; b.style.transform = `translate(${Math.max(8, Math.min(innerWidth - w - 8, q.x - w / 2))}px,${q.y - 54}px)`; } })();
+hisobKor((t, o, u) => { $('stat').textContent = '👁 ' + o + ' · 🔁 ' + u; $('stat').setAttribute('aria-label', t + '. Batafsil'); $('stat').hidden = false; if (D) D.olcham(); });
+
+$('boshla').onclick = () => { hisob('uch'); musiqa(); hol('uch'); D.uch(); if (kam) D.ot(); };
 $('otkaz').onclick = () => D.ot();
 $('uchish').onclick = () => { hol('erkin'); D.erkin(); $('maslahat').classList.remove('bildi'); };
 function tezlik() { const v = +$('iT').value; D && D.tezlik(.35 * Math.pow(10.6, v / 100)); $('tezlikN').textContent = v < 25 ? 'Sekin' : v < 55 ? 'O‘rtacha' : v < 82 ? 'Tez' : 'Raketa'; }
-$('iT').oninput = tezlik; tezlik();
+try { const v = localStorage.getItem('tezlik'); if (v !== null) $('iT').value = v; } catch (e) {}
+$('iT').oninput = () => { tezlik(); try { localStorage.setItem('tezlik', $('iT').value); } catch (e) {} }; tezlik();
 $('qayt').onclick = () => { D.qayt(); hol('oxir'); };
 { const c = $('dunyo'), d = $('dasta'), k = d.firstChild; let x = 0, y = 0, b = 0; const tur = () => document.body.dataset.hol === 'erkin';
   c.addEventListener('pointerdown', e => { if (!tur()) return; b = 1; x = e.clientX; y = e.clientY; d.style.left = x + 'px'; d.style.top = y + 'px'; k.style.transform = ''; d.classList.add('bor'); });
@@ -80,20 +90,20 @@ sana(); setInterval(sana, 1000);
 let tanla = 0;
 TURLAR.forEach(([n], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => { tanla = i; yangila(); }; $('turlar').append(b); });
 function yangila() { [...$('turlar').children].forEach((b, i) => b.setAttribute('aria-pressed', i === tanla)); $('namuna').textContent = TURLAR[tanla][1]; $('xabar').textContent = ''; }
-function havola() { const p = new URLSearchParams(), k = toza($('iK').value), d = toza($('iD').value); if (k) p.set('k', k); if (d) p.set('d', d); if (tanla) p.set('m', tanla); const s = p.toString().replace(/\+/g, '%20'); return location.origin + location.pathname + (s ? '#' + s : ''); }
+function havola() { const p = new URLSearchParams(), k = toza($('iK').value), d = toza($('iD').value); if (k) p.set('k', k); if (d) p.set('d', d); if (tanla) p.set('m', tanla); p.set('u', 1); const s = p.toString().replace(/\+/g, '%20'); return location.origin + location.pathname + (s ? '#' + s : ''); }
 function gap() { const k = toza($('iK').value), sen = tanla === 2; return '🎁 ' + (k ? k + ', ' + (sen ? 'senga' : 'sizga') : sen ? 'Senga' : 'Sizga') + ' Yangi yil sovg‘asi bor! Havolani ' + (sen ? 'och.' : 'oching.'); }
 function eslab() { try { localStorage.setItem('kimdan', toza($('iD').value)); } catch (e) {} }
 $('ochForma').onclick = () => { try { if (!$('iD').value) $('iD').value = localStorage.getItem('kimdan') || ''; } catch (e) {} yangila(); $('forma').showModal(); };
 $('forma').addEventListener('click', e => { if (e.target === $('forma')) $('forma').close(); });
 $('f').addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'yop') e.preventDefault(); });
 $('f').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.id === 'iK' ? $('iD').focus() : e.target.blur(); } });
-$('tg').onclick = () => { eslab(); location.href = 'https://t.me/share/url?url=' + encodeURIComponent(havola()) + '&text=' + encodeURIComponent(gap()); };
-$('nusxa').onclick = async () => { eslab(); const m = gap() + '\n' + havola(); let ok = false; try { await navigator.clipboard.writeText(m); ok = true; } catch (e) { const t = document.createElement('textarea'); t.value = m; $('f').append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) {} t.remove(); } $('xabar').textContent = ok ? 'Nusxalandi. Istalgan suhbatga qo‘ying.' : 'Nusxalanmadi. Telegram tugmasidan foydalaning.'; };
-if (navigator.share) $('boshqa').onclick = async () => { eslab(); try { await navigator.share({ text: gap(), url: havola() }); } catch (e) {} }; else { $('boshqa').hidden = true; $('boshqa').parentNode.style.gridTemplateColumns = '1fr'; }
-$('korish').onclick = () => { eslab(); const h = havola().split('#')[1] || ''; history.replaceState(null, '', location.pathname + (h ? '#' + h : '')); $('forma').close(); oqi(); hol('uch'); D.uch(); if (kam) D.ot(); };
+$('tg').onclick = () => { eslab(); hisob('ulash'); location.href = 'https://t.me/share/url?url=' + encodeURIComponent(havola()) + '&text=' + encodeURIComponent(gap()); };
+$('nusxa').onclick = async () => { eslab(); hisob('ulash'); const m = gap() + '\n' + havola(); let ok = false; try { await navigator.clipboard.writeText(m); ok = true; } catch (e) { const t = document.createElement('textarea'); t.value = m; $('f').append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) {} t.remove(); } $('xabar').textContent = ok ? 'Nusxalandi. Istalgan suhbatga qo‘ying.' : 'Nusxalanmadi. Telegram tugmasidan foydalaning.'; };
+if (navigator.share) $('boshqa').onclick = async () => { eslab(); try { await navigator.share({ text: gap(), url: havola() }); hisob('ulash'); } catch (e) {} }; else { $('boshqa').hidden = true; $('boshqa').parentNode.style.gridTemplateColumns = '1fr'; }
+$('korish').onclick = () => { eslab(); const h = (havola().split('#')[1] || '').replace(/&?u=1/, ''); history.replaceState(null, '', location.pathname + (h ? '#' + h : '')); $('forma').close(); oqi(); hol('uch'); D.uch(); if (kam) D.ot(); };
 addEventListener('hashchange', oqi);
 oqi(); ovozBelgi();
 const kuchsiz = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4;
-const past = () => Math.min(.46, Math.max(.3, ($('tabrik').offsetHeight - 62) / innerHeight));
-dunyo($('dunyo'), { kuchsiz, past, tovush, jaring, sen: () => H.m === 2, uzildi: oddiy, tugadi: () => hol('oxir'), yuklash: k => $('boshla').textContent = 'Yuklanmoqda… ' + Math.round(k * 90) + '%' })
+const past = () => Math.min(.54, Math.max(.3, ($('tabrik').offsetHeight - 22) / innerHeight));
+dunyo($('dunyo'), { kuchsiz, past, tovush, jaring, sen: () => H.m === 2, uzildi: oddiy, quti: qutiOch, tugadi: () => { hol('oxir'); hisob('oxir'); }, yuklash: k => $('boshla').textContent = 'Yuklanmoqda… ' + Math.round(k * 90) + '%' })
   .then(d => { D = window.D = d; d.ism(H.k); tezlik(); $('boshla').disabled = false; $('boshla').textContent = 'Uchib ko‘rish'; hol('tayyor'); }).catch(e => { console.error(e); oddiy(); });

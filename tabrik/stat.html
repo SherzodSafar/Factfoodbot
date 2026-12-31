@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tabrik statistikasi</title>
+<link rel="stylesheet" href="fonts.css"><style>
+*{box-sizing:border-box}body{margin:0;background:#070d24;color:#eef5fb;font:400 17px/1.45 "Golos Text",system-ui,sans-serif}
+main{max-width:34rem;margin:0 auto;padding:26px 20px 40px}h1{font:700 30px/1.2 Philosopher,Georgia,serif;color:#ffd27a;margin:0 0 4px}h2{font-size:18px;margin:30px 0 6px}
+.kich{color:#b9c8e6;font-size:14.5px;margin:0}.bosh{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;margin:24px 0 10px}.bosh b{font:700 46px/1.1 Philosopher,Georgia,serif;color:#ffd27a;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:10px 0;border-bottom:1px solid #263665;text-align:right;font-weight:400}th{color:#b9c8e6;font-size:14.5px}td:first-child,th:first-child{text-align:left}td:last-child{font-weight:600;white-space:nowrap;padding-left:14px}
+a{color:#ffd27a}</style></head><body><main>
+<h1>Tabrik statistikasi</h1><p class="kich" id="vaqt">Yuklanmoqda…</p>
+<div class="bosh"><b id="odam">–</b><b id="ulash">–</b><span>kishi ko‘rdi</span><span>marta ulashildi</span></div>
+<table id="t"></table><h2>Kunlar bo‘yicha</h2><table id="k"></table>
+<p class="kich" style="margin-top:18px">«Kishi» — alohida qurilmalar soni. «Ulashildi» — yuborish tugmasi bosilgan soni: Telegramda oxirigacha yuborilgani bilinmaydi.</p>
+<p><a href="./">Tabrikni ochish</a></p></main>
+<script src="hisob.js"></script><script>
+const $=i=>document.getElementById(i),f=n=>String(n||0).replace(/\B(?=(\d{3})+$)/g,' '),q=(t,r)=>{t.textContent='';r.forEach((c,i)=>{const tr=t.insertRow();c.forEach(x=>{const d=document.createElement(t.id==='k'&&!i?'th':'td');d.textContent=x;tr.append(d)})})};
+async function ol(){try{const j=await hisobOl();$('odam').textContent=f(j.odam);$('ulash').textContent=f(j.ulash);
+q($('t'),[['Sahifa ochilgan (takrorlari bilan)',f(j.kor)],['Do‘stidan kelgan havola orqali ochgan',f(j.dost)],['Uchishni boshlagan',f(j.uch)],['Tabrikkacha yetgan',f(j.oxir)],['Sovg‘a qutisini ochgan',f(j.quti)],['Guruhga o‘tgan',f(j.guruh)],['Kanalga o‘tgan',f(j.kanal)]]);
+q($('k'),[['Kun','Kishi','Ulashdi','Guruhga'],...Object.entries(j.kun||{}).sort().reverse().map(([d,x])=>[d.slice(8)+'.'+d.slice(5,7),f(x.odam),f(x.ulash),f(x.guruh)])]);
+$('vaqt').textContent='Yangilandi: '+new Date().toLocaleTimeString('ru-RU')+' (o‘zi yangilanib turadi)'}catch(e){$('vaqt').textContent='Hozir yuklanmadi, qayta urinilyapti…'}}
+ol();setInterval(ol,15000)</script></body></html>
