@@ -95,13 +95,12 @@ let tanla = 0;
 TURLAR.forEach(([n], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => { tanla = i; yangila(); }; $('turlar').append(b); });
 function yangila() { [...$('turlar').children].forEach((b, i) => b.setAttribute('aria-pressed', i === tanla)); $('namuna').textContent = TURLAR[tanla][1]; $('xabar').textContent = ''; }
 function havola() { return 'https://gurlan.onrender.com/' + hashYasa(toza($('iK').value), toza($('iD').value), tanla); }
-function gapT() { const k = toza($('iK').value), d = toza($('iD').value), sen = tanla === 2; return '🎁 ' + (k ? k + ', ' + (sen ? 'senga' : 'sizga') : sen ? 'Senga' : 'Sizga') + ' Yangi yil sovg‘asi bor!\n☝️ Yuqoridagi havolani ' + (sen ? 'och' : 'oching') + ', isming' + (sen ? '' : 'iz') + ' osmonda yonadi ✨' + (d ? '\n— ' + d : ''); }
 function eslab() { try { localStorage.setItem('kimdan', toza($('iD').value)); } catch (e) {} }
 $('ochForma').onclick = () => { try { if (!$('iD').value) $('iD').value = localStorage.getItem('kimdan') || ''; } catch (e) {} yangila(); $('forma').showModal(); };
 $('forma').addEventListener('click', e => { if (e.target === $('forma')) $('forma').close(); });
 $('f').addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'yop') e.preventDefault(); });
 $('f').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.id === 'iK' ? $('iD').focus() : e.target.blur(); } });
-$('tg').onclick = () => { eslab(); hisob('ulash'); location.href = 'https://t.me/share/url?url=' + encodeURIComponent(havola().replace('.com/#', '.com/?v#').replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())) + '&text=' + encodeURIComponent(gapT()); };
+$('tg').onclick = () => { eslab(); hisob('ulash'); location.href = botHavola(toza($('iK').value), toza($('iD').value), tanla); };
 $('korish').onclick = () => { eslab(); const h = (havola().split('#')[1] || ''); history.replaceState(null, '', location.pathname + (h ? '#' + h : '')); $('forma').close(); oqi(); hol('uch'); D.uch(); if (kam) D.ot(); };
 addEventListener('hashchange', oqi);
 oqi(); ovozBelgi();
