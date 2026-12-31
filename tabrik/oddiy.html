@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sizga Yangi yil sovg‘asi bor</title>
+<meta name="description" content="Oching: ichida siz uchun tabrik bor.">
+<meta name="theme-color" content="#0a1230">
+<meta property="og:title" content="🎁 Sizga Yangi yil sovg‘asi bor">
+<meta property="og:description" content="Oching: ichida siz uchun tabrik bor.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://yangi-yil-2027-bcnd.onrender.com/muqova.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+<link rel="preload" href="ph-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="oddiy.css">
+</head>
+<body class="yopiq">
+<div class="osmon" aria-hidden="true"></div>
+<canvas id="c" aria-hidden="true"></canvas>
+
+<main id="tabrik" hidden>
+  <div class="tepa"><button id="ovoz" class="dumaloq" type="button" aria-label="Musiqani o‘chirish" aria-pressed="true"></button></div>
+  <div class="osmon-joy"></div>
+  <section class="soz">
+    <h1 id="murojaat"></h1>
+    <p id="matn"></p>
+    <p id="kimdan"></p>
+  </section>
+  <section class="sanoq" id="sanoq" aria-label="Yangi yilgacha qolgan vaqt">
+    <span id="sanoqYozuv">Yangi yilgacha</span><b id="sanoqVaqt"></b>
+  </section>
+  <div class="amal"><button id="ochForma" class="asosiy" type="button">O‘z nomimdan yuborish</button></div>
+</main>
+
+<div class="shahar" id="shahar" aria-hidden="true"><svg viewBox="0 0 400 150">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#143f58"/><stop offset="1" stop-color="#0c2440"/></linearGradient></defs>
+  <g fill="#123250" opacity=".75">
+    <path d="M0 150V96h22q4-20 18-22 14 2 18 22h40V84h46v14h30q5-26 24-29 19 3 24 29h36V88h44v10h28q4-18 17-20 13 2 17 20h36v52z"/>
+  </g>
+  <g fill="url(#g)">
+    <!-- Islomxo‘ja minorasi -->
+    <path d="M300 150l5-116h14l5 116z"/><path d="M302 34h20l-2-7h-16z"/><path d="M305 27q0-9 7-13 7 4 7 13z"/><path d="M311.300 6h1.400v9h-1.400z"/>
+    <!-- Kalta minor -->
+    <path d="M84 150l7-72h42l7 72z"/><path d="M89 78h46v-4H89z"/>
+    <!-- Madrasa peshtoqi -->
+    <path fill-rule="evenodd" d="M172 150V72h62v78zM184 150h38v-34q-2-18-19-26-17 8-19 26z"/>
+    <path d="M150 150v-46h22v46zM234 150v-46h22v46z"/>
+    <path d="M150 104q0-12 6-16 6 4 6 16zM244 104q0-12 6-16 6 4 6 16z"/>
+    <!-- Gumbaz -->
+    <path d="M336 150v-34h48v34z"/><path d="M338 116q0-26 22-34 22 8 22 34z"/><path d="M359.300 74h1.400v9h-1.400z"/>
+    <path d="M20 150v-30h44v30z"/><path d="M23 120q0-21 19-28 19 7 19 28z"/>
+    <!-- Qal‘a devori -->
+    <path d="M0 150v-18h6v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v18zM238 150v-18h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h7v-5h7v5h8v18z"/>
+  </g>
+  <g fill="none" stroke="#36c2c0" stroke-width="2.200" opacity=".85">
+    <path d="M90 88h44M89 98h46" stroke-dasharray="4 3"/><path d="M88 110h48M87 122h50" stroke="#e9b44c" stroke-dasharray="2 4"/>
+    <path d="M304.300 46h15.400M303.700 60h16.600M303 76h18M302.400 92h19.200M301.700 108h20.600" stroke-dasharray="3 2"/>
+    <path d="M177 78h52" stroke-dasharray="3 3"/>
+  </g>
+  <path d="M184 150v-34q2-18 19-26 17 8 19 26v34z" fill="#f2b54a" opacity=".55"/>
+  <g fill="#ffd27a"><path d="M158 118h6v9h-6zM242 118h6v9h-6zM310 38h4v5h-4zM352 126h5v8h-5zM363 126h5v8h-5zM39 128h5v7h-5z"/></g>
+</svg></div>
+<div class="qor" aria-hidden="true"></div>
+
+<section id="kirish">
+  <p id="kirishKimga"></p>
+  <button id="quti" type="button" aria-label="Sovg‘ani ochish">
+    <svg viewBox="0 0 220 220" width="220" height="220" aria-hidden="true">
+      <ellipse cx="110" cy="204" rx="78" ry="9" fill="#050a1d" opacity=".45"/>
+      <g class="tana"><path d="M36 100h148v92q0 8-8 8H44q-8 0-8-8z" fill="#c9302f"/><path d="M36 100h148v14H36z" fill="#8f1c22"/><path d="M96 100h28v100H96z" fill="#f0c05a"/></g>
+      <g class="qopqoq"><path d="M26 72q0-6 6-6h156q6 0 6 6v26q0 6-6 6H32q-6 0-6-6z" fill="#e24541"/><path d="M93 66h34v38H93z" fill="#ffd778"/>
+        <path d="M110 66C84 66 58 58 60 38c2-18 28-14 50 28zM110 66c26 0 52-8 50-28-2-18-28-14-50 28z" fill="#ffd778"/><path d="M110 64C94 60 74 54 74 42c2-9 20-4 36 22zM110 64c16-4 36-10 36-22-2-9-20-4-36 22z" fill="#c98f2c"/><circle cx="110" cy="64" r="10" fill="#f0c05a"/></g>
+    </svg>
+  </button>
+  <p class="bos">Ochish uchun bosing</p>
+</section>
+
+<dialog id="forma" aria-labelledby="formaNom">
+  <form method="dialog" id="f">
+    <div class="bosh"><h2 id="formaNom">O‘z tabrigingiz</h2><button class="yop" value="yop" formnovalidate aria-label="Yopish">✕</button></div>
+    <label>Kimga<input id="iK" maxlength="24" placeholder="Masalan: Dilnoza" autocomplete="off"></label>
+    <label>Kimdan<input id="iD" maxlength="24" placeholder="Ismingiz" autocomplete="name"></label>
+    <fieldset><legend>Tabrik matni</legend><div id="turlar"></div></fieldset>
+    <p id="namuna"></p>
+    <button id="tg" class="asosiy" type="button">Telegram orqali yuborish</button>
+    <div class="ikki"><button id="nusxa" type="button">Havolani nusxalash</button><button id="boshqa" type="button">Boshqa ilova</button></div>
+    <button id="korish" class="matnli" type="button">Avval o‘zim ko‘raman</button>
+    <p id="xabar" role="status"></p>
+  </form>
+</dialog>
+<script src="oddiy.js"></script>
+</body>
+</html>
