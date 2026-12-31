@@ -13,7 +13,7 @@ const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), ss = x => { x = cl(
 
 export async function dunyo(cv, opt = {}) {
   const R = new T.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
-  R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+  R.info.autoReset = false; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
   const S = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .3, 900);
   S.fog = new T.FogExp2(0, .0034); S.fog.color.setRGB(.040, .062, .165);
   const U = { t: { value: 0 }, pr: { value: 1 }, chaq: { value: 0 } };
@@ -39,7 +39,10 @@ void main(){vec3 v=normalize(d);float y=v.y;
  float b2=.47+.07*sin(a*2.3+1.4+t*.03);float c2=smoothstep(b2-.06,b2+.06,y)*exp(-(y-b2)*8.);c+=c2*(.4+.6*fb(vec2(a*20.-t*.2,3.)))*vec3(.05,.35,.7)*.32;
  vec2 g=vec2(a*70.,y*95.);vec2 i=floor(g);float s=h(i);if(s>.965&&y>0.){vec2 o=fract(g)-.5-(vec2(h(i+3.),h(i+9.))-.5)*.6;c+=smoothstep(.13,.0,length(o))*(.5+.5*sin(t*(1.+s*40.-38.)+s*600.))*vec3(.9,.95,1.)*smoothstep(0.,.2,y)*1.3;}
  float m=distance(v,oy);float disc=smoothstep(.050,.047,m);c=mix(c,vec3(1.,.95,.84)*(.42+.62*fb((v.xy-oy.xy)*40.+3.)),disc);c+=vec3(.75,.80,1.)*(.05*exp(-m*6.)+.16*exp(-m*24.));
- gl_FragColor=vec4(c,1.);}` })); S.add(osmon); osmon.renderOrder = -10;
+ gl_FragColor=vec4(c,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` })); S.add(osmon); osmon.renderOrder = 10;
 
   /* ---- yorug'lik ---- */
   const hemi = new T.HemisphereLight(0x4a68d0, 0x14254e, .5); S.add(hemi);
@@ -47,6 +50,7 @@ void main(){vec3 v=normalize(d);float y=v.y;
   const orqa = new T.DirectionalLight(0x57e0c8, .45); orqa.position.set(-40, 50, -90); S.add(orqa);
   const pl = (c, i, x, y, z, d) => { const l = new T.PointLight(c, i, d, 1.6); l.position.set(x, y, z); S.add(l); return l; };
   pl(0xffa850, 150, -14, 5, 15, 60); pl(0x5a86ff, 135, 7, 5, 15, 60); pl(0xff5a8a, 90, 25, 9, 16, 46); const ichki = pl(0xffc070, 90, -2, 12, -9, 50);
+  if (opt.kuchsiz) S.remove(ichki);
   const logoN = pl(0xffe0b0, 420, -16, 54, 30, 80);
 
   /* ---- teksturalar ---- */
@@ -83,7 +87,10 @@ vec2 sg=floor(wp.xz*5.);float sp=hh(sg);float dd=distance(wp,cameraPosition);if(
   const shakl = P => { const s = new T.Shape(); P.forEach((p, i) => p.length === 2 ? (i ? s.lineTo(px(p[0]), py(p[1])) : s.moveTo(px(p[0]), py(p[1]))) : s.quadraticCurveTo(px(p[0]), py(p[1]), px(p[2]), py(p[3]))); return s; };
   const arka = (a, b, yb, yy, yt) => [[a, yb], [a, yy], [a, yy - (yy - yt) * .62, (a + b) / 2, yt], [b, yy - (yy - yt) * .62, b, yy], [b, yb]];
   const blok = (tash, tesh, z0, z1, m = tosh) => { const s = shakl(tash); tesh.forEach(t => s.holes.push(shakl(t))); const g = new T.ExtrudeGeometry(s, { depth: z1 - z0, bevelEnabled: true, bevelSize: .1, bevelThickness: .1, bevelSegments: 2, curveSegments: 14 }); const q = new T.Mesh(g, m); q.position.z = z0; ramz.add(q); return q; };
-  const nurM = new T.ShaderMaterial({ side: 2, uniforms: { t: U.t }, vertexShader: 'varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}', fragmentShader: `varying vec3 p;uniform float t;void main(){float k=.5+.5*sin(p.x*.16-t*.7+p.y*.09);vec3 a=vec3(1.,.50,.12),b=vec3(.10,.62,1.),c=vec3(.85,.16,.55);vec3 q=mix(mix(a,b,k),c,.5+.5*sin(p.y*.17+t*.45+1.));gl_FragColor=vec4(q*(.55+.35*smoothstep(28.,4.,p.y)),1.);}` });
+  const nurM = new T.ShaderMaterial({ side: 2, uniforms: { t: U.t }, vertexShader: 'varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}', fragmentShader: `varying vec3 p;uniform float t;void main(){float k=.5+.5*sin(p.x*.16-t*.7+p.y*.09);vec3 a=vec3(1.,.50,.12),b=vec3(.10,.62,1.),c=vec3(.85,.16,.55);vec3 q=mix(mix(a,b,k),c,.5+.5*sin(p.y*.17+t*.45+1.));gl_FragColor=vec4(q*(.55+.35*smoothstep(28.,4.,p.y)),1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
   const toldir = (P, z, nur = true) => { const g = new T.ShapeGeometry(shakl(P), 14); for (const d of [0, -.22]) { const m = new T.Mesh(g, panj); m.position.z = z + d; ramz.add(m); } if (nur) { const m = new T.Mesh(g, nurM); m.position.z = z - .75; ramz.add(m); } };
   quti(px(140), px(925), 0, 2.4, -3.6, 3.6, qizil, false); quti(px(143), px(922), 2.4, 5.75, -3.2, 3.2, qizil, false);
   { const s = shakl([[152, 630], [152, 222], [300, 222], [300, 630]]); s.holes.push(shakl([[163, 622], [163, 236], [289, 236], [289, 622]])); const g = new T.ExtrudeGeometry(s, { depth: 3, bevelEnabled: false }), m = new T.Mesh(g, tosh); m.position.z = -2.6; ramz.add(m); toldir([[163, 622], [163, 236], [289, 236], [289, 622]], .1);
@@ -138,7 +145,10 @@ vec2 sg=floor(wp.xz*5.);float sp=hh(sg);float dd=distance(wp,cameraPosition);if(
     const yl = new T.Shape(); for (let i = 0; i < 10; i++) { const a = i * .6283 + 1.571, r = i % 2 ? .42 : 1.05; yl[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } const yg = new T.ExtrudeGeometry(yl, { depth: .12, bevelEnabled: true, bevelThickness: .22, bevelSize: .16, bevelSegments: 1 }), ym = new T.MeshStandardMaterial({ color: 0xffd060, metalness: .9, roughness: .22, emissive: 0xffa020, emissiveIntensity: .75 }); const y1 = new T.Mesh(yg, ym); y1.position.set(0, 5.6, -.8); logo.add(y1); logo.userData.y = y1; for (const [x, y, s] of [[-4.6, 3.1, .5], [4.6, 3.1, .5]]) { const z = new T.Mesh(yg, ym); z.scale.setScalar(s); z.position.set(x, y, -.6); logo.add(z); }
     logo.position.set(0, 47, -2); logo.scale.setScalar(2.55); S.add(logo); }
   /* logotip gulchambari chiroqlari — logo bilan birga tebranadi */
-  const nuqtaM = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: 2, uniforms: { t: U.t, pr: U.pr }, vertexShader: 'attribute vec3 rang;attribute vec2 sz;uniform float t,pr;varying vec3 c;varying float a;void main(){vec4 m=modelViewMatrix*vec4(position,1.);float k=.55+.45*sin(t*2.6+sz.y*1.7+floor(sz.y*3.)*2.);c=rang*(.65+k*1.1);a=.45+.55*k;float d=-m.z;gl_PointSize=clamp(sz.x*(.8+.35*k)*pr*620./d,1.3*pr,120.*pr);a*=smoothstep(1.,5.,d);gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec3 c;varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;float k=(exp(-r*r*7.)*.9+exp(-r*r*46.)*2.2)*(1.-r*r);gl_FragColor=vec4(c*k*a,1.);}' });
+  const nuqtaM = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: 2, uniforms: { t: U.t, pr: U.pr }, vertexShader: 'attribute vec3 rang;attribute vec2 sz;uniform float t,pr;varying vec3 c;varying float a;void main(){vec4 m=modelViewMatrix*vec4(position,1.);float k=.55+.45*sin(t*2.6+sz.y*1.7+floor(sz.y*3.)*2.);c=rang*(.65+k*1.1);a=.45+.55*k;float d=-m.z;gl_PointSize=clamp(sz.x*(.8+.35*k)*pr*620./d,1.3*pr,120.*pr);a*=smoothstep(1.,5.,d);gl_Position=projectionMatrix*m;}', fragmentShader: `varying vec3 c;varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;float k=(exp(-r*r*7.)*.9+exp(-r*r*46.)*2.2)*(1.-r*r);gl_FragColor=vec4(c*k*a,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
   const nuqtalar = (P, K, Z) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('rang', new T.Float32BufferAttribute(K, 3)); g.setAttribute('sz', new T.Float32BufferAttribute(Z, 2)); const p = new T.Points(g, nuqtaM); p.frustumCulled = false; return p; };
   { const a = [], b = [], c = []; for (let i = 0; i < 90; i++) { const u = i / 90 * 6.283, k = C(RN[i % 6]); a.push(Math.cos(u) * (4.75 + rr(-.2, .2)), -.55 + Math.sin(u) * (5.35 + rr(-.2, .2)), -.45); b.push(k.r, k.g, k.b); c.push(1.05, rnd() * 6); } logo.add(nuqtalar(a, b, c)); }
 
@@ -162,7 +172,10 @@ vec2 sg=floor(wp.xz*5.);float sp=hh(sg);float dd=distance(wp,cameraPosition);if(
   const FN = opt.kuchsiz ? 9000 : 15000, fg = new T.BufferGeometry(), fa = {}; for (const [n, k] of [['position', 3], ['tez', 3], ['rang', 3], ['vaqt', 3]]) { fa[n] = new T.BufferAttribute(new Float32Array(FN * k), k); fa[n].setUsage(T.DynamicDrawUsage); fg.setAttribute(n, fa[n]); } fa.vaqt.array.fill(-99);
   const fm = new T.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, blending: 2, uniforms: { t: U.t, pr: U.pr }, vertexShader: `attribute vec3 tez,rang,vaqt;uniform float t,pr;varying vec3 c;void main(){float a=t-vaqt.x,L=vaqt.y;bool yo=vaqt.z<0.;float k=yo?3.6:1.7;vec3 p=position+tez*(1.-exp(-k*a))/k;float al;
 if(yo){float f=max(0.,a-L*.66);p.y-=4.6*f*f;p.x+=sin(position.x*9.+tez.x*7.+f*3.)*f*1.2;al=smoothstep(0.,.12,a)*(1.-smoothstep(L*.7,L,a))*(.75+.25*sin(t*8.+tez.x*31.));}else{p.y-=2.6*a*a;al=pow(max(0.,1.-a/L),1.3)*(a>L*.55?.55+.45*sin(t*38.+tez.x*51.):1.);}
-if(a<0.||a>L){gl_Position=vec4(0,0,9,1);gl_PointSize=0.;return;}c=rang*al;vec4 m=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp(abs(vaqt.z)*pr*620./-m.z,1.6*pr,46.*pr);gl_Position=projectionMatrix*m;}`, fragmentShader: 'varying vec3 c;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;gl_FragColor=vec4(c*(exp(-r*r*7.)*.9+exp(-r*r*40.)*1.6)*(1.-r),1.);}' });
+if(a<0.||a>L){gl_Position=vec4(0,0,9,1);gl_PointSize=0.;return;}c=rang*al;vec4 m=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp(abs(vaqt.z)*pr*620./-m.z,1.6*pr,46.*pr);gl_Position=projectionMatrix*m;}`, fragmentShader: `varying vec3 c;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;gl_FragColor=vec4(c*(exp(-r*r*7.)*.9+exp(-r*r*40.)*1.6)*(1.-r),1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
   const fp = new T.Points(fg, fm); fp.frustumCulled = false; S.add(fp); let fi = 0;
   const FR = [[0xffc34d, 0xfff0c0], [0xff3d4a, 0xffb090], [0x35d8ff, 0xd8f8ff], [0x9a5cff, 0xff8ae0], [0x48ff9a, 0xf4ffb0], [0xff7a2a, 0xffe07a]].map(q => q.map(C));
   function zarra(x, y, z, a, b, c, k, r, L, s, boshl = 0) { const i = fi; fi = (fi + 1) % FN; fa.position.setXYZ(i, x, y, z); fa.tez.setXYZ(i, a, b, c); fa.rang.setXYZ(i, k.r * r, k.g * r, k.b * r); fa.vaqt.setXYZ(i, U.t.value + boshl, L, s); }
@@ -173,7 +186,10 @@ if(a<0.||a>L){gl_Position=vec4(0,0,9,1);gl_PointSize=0.;return;}c=rang*al;vec4 m
 
   /* ---- qor va bulut ---- */
   const QN = opt.kuchsiz ? 900 : 1700, qg = new T.BufferGeometry(); { const a = new Float32Array(QN * 3); for (let i = 0; i < a.length; i++) a[i] = rnd(); qg.setAttribute('position', new T.BufferAttribute(a, 3)); }
-  const qor = new T.Points(qg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: U.t, pr: U.pr, k: { value: V(0, 0, 0) } }, vertexShader: 'uniform float t,pr;uniform vec3 k;varying float a;void main(){vec3 B=vec3(64.,46.,64.),s=position;vec3 p=s*B+vec3(sin(t*.6+s.y*30.)*1.4,-t*(1.6+s.x*2.),cos(t*.5+s.x*40.)*1.2);p=mod(p-k+B*.5,B)-B*.5+k;vec4 m=viewMatrix*vec4(p,1.);float d=-m.z;gl_PointSize=clamp((.12+s.z*.13)*pr*620./d,1.*pr,20.*pr);a=smoothstep(.8,3.,d)*smoothstep(34.,18.,d)*.8;if(p.y<.1)a=0.;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.88,.94,1.),smoothstep(1.,.1,r)*a);}' })); qor.frustumCulled = false; S.add(qor);
+  const qor = new T.Points(qg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: U.t, pr: U.pr, k: { value: V(0, 0, 0) } }, vertexShader: 'uniform float t,pr;uniform vec3 k;varying float a;void main(){vec3 B=vec3(64.,46.,64.),s=position;vec3 p=s*B+vec3(sin(t*.6+s.y*30.)*1.4,-t*(1.6+s.x*2.),cos(t*.5+s.x*40.)*1.2);p=mod(p-k+B*.5,B)-B*.5+k;vec4 m=viewMatrix*vec4(p,1.);float d=-m.z;gl_PointSize=clamp((.12+s.z*.13)*pr*620./d,1.*pr,20.*pr);a=smoothstep(.8,3.,d)*smoothstep(34.,18.,d)*.8;if(p.y<.1)a=0.;gl_Position=projectionMatrix*m;}', fragmentShader: `varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.88,.94,1.),smoothstep(1.,.1,r)*a);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` })); qor.frustumCulled = false; S.add(qor);
   const bulut = []; for (let i = 0; i < 26; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: nurT, color: 0x7f9be0, transparent: true, opacity: .16, depthWrite: false, fog: false })); m.position.set(rr(-52, 52), rr(22, 42) + (i % 3) * 5, rr(100, 160)); m.scale.setScalar(rr(26, 52)); S.add(m); bulut.push(m); }
   /* chana izi */
   const IZ = 260, iz = []; for (let i = 0; i < IZ; i++) iz.push([i / IZ * 5.2, rr(-.9, .9), rr(-.8, .6), rr(-.9, .9)]);
@@ -182,18 +198,28 @@ if(a<0.||a>L){gl_Position=vec4(0,0,9,1);gl_PointSize=0.;return;}c=rang*al;vec4 m
   yolBosh(); function yolBosh() { cam.aspect = innerWidth / innerHeight; yol(); const o = V(0, 0, 0); for (let t = 1; t < 10; t += .12) KY.push(herm(1, t, o).clone()); }
   daraxtlar(); S.add(nuqtalar(LP, LC, LS));
 
+  /* ---- yengillatish: bir xil materialli qo'zg'almas qismlar bitta chizishga yig'iladi ---- */
+  const imzo = m => m.type + [m.color && m.color.getHex(), m.metalness, m.roughness, m.emissive && m.emissive.getHex(), m.side, m.envMapIntensity, m.map && m.map.id, m.alphaMap && m.alphaMap.id, m.transparent, m.opacity, m.type === 'ShaderMaterial' && m.id].join();
+  function birlash(ildiz, tashla) { ildiz.updateMatrixWorld(true); const teskari = ildiz.matrixWorld.clone().invert(), G = new Map(), yur = o => { if (tashla.includes(o)) return; if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material)) { const k = imzo(o.material); G.has(k) || G.set(k, []); G.get(k).push(o); } o.children.forEach(yur); }; ildiz.children.forEach(yur);
+    for (const L of G.values()) { if (L.length < 2) continue; const g = mergeGeometries(L.map(o => { const a = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), b = new T.BufferGeometry(), n = a.attributes.position.count; for (const k of ['position', 'normal']) { const q = a.attributes[k], f = new Float32Array(n * 3); for (let i = 0; i < n; i++) { f[i * 3] = q.getX(i); f[i * 3 + 1] = q.getY(i); f[i * 3 + 2] = q.getZ(i); } b.setAttribute(k, new T.BufferAttribute(f, 3)); } b.setAttribute('uv', new T.BufferAttribute(a.attributes.uv ? new Float32Array(a.attributes.uv.array) : new Float32Array(n * 2), 2)); return b.applyMatrix4(teskari.clone().multiply(o.matrixWorld)); })); const m = new T.Mesh(g, L[0].material); m.renderOrder = L[0].renderOrder; ildiz.add(m); L.forEach(o => o.parent.remove(o)); } }
+  birlash(S, [osmon, logo, chana, ekran, ...tab]); birlash(logo, [logo.userData.y]);
+
   /* ---- chizish ---- */
   const comp = new EffectComposer(R, new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: opt.kuchsiz ? 0 : 4 })); comp.addPass(new RenderPass(S, cam)); const bl = new UnrealBloomPass(new T.Vector2(4, 4), .5, .5, .95); comp.addPass(bl); comp.addPass(new OutputPass());
   let DPR = Math.min(devicePixelRatio || 1, opt.kuchsiz ? 1.25 : 1.75);
+  let daraja = opt.kuchsiz ? 1 : 0;   // 0 to'liq · 1 silliqlashsiz · 2 porlashsiz, to'g'ridan-to'g'ri chizish
+  function pasay() { if (DPR > 1.3) DPR = Math.max(1.2, DPR * .8); else if (daraja < 1) { daraja = 1; for (const q of [comp.renderTarget1, comp.renderTarget2]) { q.samples = 0; q.dispose(); } } else if (daraja < 2) { daraja = 2; DPR = 1.15; qor.geometry.setDrawRange(0, 700); } else if (DPR > .7) DPR = Math.max(.7, DPR * .82); else return false; olcham(); return true; }
+  const chizish = () => daraja < 2 ? comp.render() : R.render(S, cam);
   function olcham() { const w = innerWidth, h = innerHeight; cam.aspect = w / h; cam.updateProjectionMatrix(); R.setPixelRatio(DPR); R.setSize(w, h, false); comp.setPixelRatio(DPR); comp.setSize(w, h); U.pr.value = h * DPR / 780; yol(); }
   olcham(); addEventListener('resize', olcham);
 
   /* ---- holatlar: kut → uch → oxir ↔ erkin ---- */
-  let hol = 'kut', T0 = 0, vaqt = 0, sal = 0, nav = 0, roll = 0, eshF = 0; const P = V(0, 0, 0), L = V(0, 0, 0), P2 = V(0, 0, 0), qq = V(0, 0, 0), sm = new T.Quaternion(), sm2 = new T.Quaternion(), mm = new T.Matrix4();
+  const qubba = (t, m, w) => Math.exp(-(((t - m) / w) ** 2)), surat = t => (1.95 - .8 * qubba(t, 13, 1.9) - .62 * qubba(t, 18.6, 1.7)) * (1 - .45 * ss((t - 21) / 3));
+  let hol = 'kut', yt = 0, vaqt = 0, sal = 0, nav = 0, roll = 0, eshF = 0; const P = V(0, 0, 0), L = V(0, 0, 0), P2 = V(0, 0, 0), qq = V(0, 0, 0), sm = new T.Quaternion(), sm2 = new T.Quaternion(), mm = new T.Matrix4();
   const er = { yaw: 0, pit: 0, v: 0, bos: false, dx: 0, dy: 0, tug: {} };
   const devor = p => Math.abs(p.z) < 4 && p.x > -20.5 && p.x < 20.5 && !(p.x > 14.1 && p.x < 16.9 && p.y > 9 && p.y < 18.2) && p.y < (p.x < -8 ? 31 : p.x < -1 ? 19 : p.x < 13 ? 17 : 21.5);
   function qadam(dt) {
-    vaqt += dt; U.t.value = vaqt; const t = vaqt - T0;
+    vaqt += dt; U.t.value = vaqt; yt += dt * (hol === 'uch' ? surat(yt) : 1); const t = yt;
     osmon.position.copy(cam.position);
     /* chana */
     const ct = hol === 'kut' ? vaqt * .5 : t; chP(ct, qq); chP(ct + .06, P2); chana.position.copy(qq); mm.lookAt(P2, qq, V(0, 1, 0)); chana.quaternion.setFromRotationMatrix(mm); chana.rotateY(-Math.PI / 2); chana.rotateX(.12); chana.translateY(-1.4 + .3 * Math.sin(vaqt * 2.2));
@@ -208,11 +234,11 @@ if(a<0.||a>L){gl_Position=vec4(0,0,9,1);gl_PointSize=0.;return;}c=rang*al;vec4 m
     if (hol === 'kut') { P.copy(K[0][1]); L.copy(K[0][2]); P.x += 3 * Math.sin(vaqt * .22); P.y += 1.2 * Math.sin(vaqt * .31); cam.position.copy(P); cam.up.set(0, 1, 0); cam.lookAt(L); cam.fov = 58; }
     else if (hol === 'uch') {
       herm(1, t, P); herm(2, t, L); P.y += .16 * Math.sin(t * 5.4) * ss(t) * ss((TUG - t) / 3); cam.position.copy(P); cam.up.set(0, 1, 0); cam.lookAt(L);
-      cam.getWorldDirection(qq); herm(1, t + .3, P2).sub(P).normalize(); const yn = qq.x * P2.z - qq.z * P2.x; herm(2, t + .35, P2).sub(herm(1, t + .35, V(0, 0, 0))).normalize(); const bur = qq.x * P2.z - qq.z * P2.x; roll += (cl(-bur * 1.5 - yn * .12, -.5, .5) * ss((TUG - t) / 2.5) - roll) * Math.min(1, dt * 3.2); cam.rotateZ(roll); cam.fov = 58 + 10 * ss(t / 1.5) * ss((TUG - t) / 3.5); if (t >= TUG) { hol = 'oxir'; roll = 0; opt.tugadi && opt.tugadi(); }
+      cam.getWorldDirection(qq); herm(1, t + .3, P2).sub(P).normalize(); const yn = qq.x * P2.z - qq.z * P2.x; herm(2, t + .35, P2).sub(herm(1, t + .35, V(0, 0, 0))).normalize(); const bur = qq.x * P2.z - qq.z * P2.x; roll += (cl(-bur * 1.5 - yn * .12, -.5, .5) * ss((TUG - t) / 2.5) - roll) * Math.min(1, dt * 3.2); cam.rotateZ(roll); cam.fov = 58 + 17 * ss(t / 1.2) * ss((TUG - t) / 3.5); if (t >= TUG) { hol = 'oxir'; roll = 0; opt.tugadi && opt.tugadi(); }
     } else if (hol === 'oxir') { const w = t - TUG, k = ss(w / 4); P.copy(son.p); L.copy(son.l); P.x += 4.5 * Math.sin(w * .16) * k; P.y += 1.4 * Math.sin(w * .23) * k; if (er.qayt > 0) { er.qayt = Math.max(0, er.qayt - dt / 1.8); const u = ss(1 - er.qayt); cam.position.lerpVectors(er.p0, P, u); mm.lookAt(P, L, V(0, 1, 0)); sm.setFromRotationMatrix(mm); cam.quaternion.slerpQuaternions(er.q0, sm, u); } else { cam.position.copy(P); cam.up.set(0, 1, 0); cam.lookAt(L); } cam.fov += (58 - cam.fov) * Math.min(1, dt * 3); }
-    else { const T_ = er.tug, tx = (T_.ArrowRight || T_.KeyD ? 1 : 0) - (T_.ArrowLeft || T_.KeyA ? 1 : 0), ty = (T_.ArrowUp || T_.KeyW ? 1 : 0) - (T_.ArrowDown || T_.KeyS ? 1 : 0), b = er.bos || tx || ty || T_.Space, ux = tx || er.dx, uy = ty || er.dy; er.v += ((b ? 19 : 2.2) - er.v) * Math.min(1, dt * (b ? 1.7 : 1.1)); er.sx = (er.sx || 0) + ((b ? ux : 0) - (er.sx || 0)) * Math.min(1, dt * 4.5); er.sy = (er.sy || 0) + ((b ? uy : 0) - (er.sy || 0)) * Math.min(1, dt * 4.5); er.yaw -= er.sx * 1.45 * dt; er.pit = cl(er.pit + er.sy * 1.05 * dt, -1.05, 1.05); er.pit *= 1 - dt * .12;
+    else { const T_ = er.tug, tx = (T_.ArrowRight || T_.KeyD ? 1 : 0) - (T_.ArrowLeft || T_.KeyA ? 1 : 0), ty = (T_.ArrowUp || T_.KeyW ? 1 : 0) - (T_.ArrowDown || T_.KeyS ? 1 : 0), b = er.bos || tx || ty || T_.Space, ux = tx || er.dx, uy = ty || er.dy; const kk = er.k || 1; er.v += ((b ? 19 : 2.2) * kk - er.v) * Math.min(1, dt * (b ? 1.7 : 1.1)); er.sx = (er.sx || 0) + ((b ? ux : 0) - (er.sx || 0)) * Math.min(1, dt * 4.5); er.sy = (er.sy || 0) + ((b ? uy : 0) - (er.sy || 0)) * Math.min(1, dt * 4.5); er.yaw -= er.sx * (1.2 + .25 * kk) * dt; er.pit = cl(er.pit + er.sy * (.85 + .2 * kk) * dt, -1.05, 1.05); er.pit *= 1 - dt * .12;
       qq.set(-Math.sin(er.yaw) * Math.cos(er.pit), Math.sin(er.pit), -Math.cos(er.yaw) * Math.cos(er.pit)); P.copy(cam.position).addScaledVector(qq, er.v * dt); const r = Math.hypot(P.x, P.z), RM = 135; if (r > RM) { P.x *= RM / r; P.z *= RM / r; er.yaw += dt * 1.1; } P.y = cl(P.y, Math.max(2.2, yerY(P.x, P.z) + 2.2), 82); if (devor(P)) { if (!devor(V(P.x, P.y, cam.position.z))) P.z = cam.position.z; else P.copy(cam.position); er.v *= .8; }
-      cam.position.copy(P); cam.position.y += .02 * Math.sin(vaqt * 5) * er.v / 19; roll += (-er.sx * .5 - roll) * Math.min(1, dt * 4); cam.rotation.set(er.pit, er.yaw, roll, 'YXZ'); cam.fov += (58 + er.v * .55 - cam.fov) * Math.min(1, dt * 3); }
+      cam.position.copy(P); cam.position.y += .02 * Math.sin(vaqt * 5) * er.v / 19; roll += (-er.sx * .5 - roll) * Math.min(1, dt * 4); cam.rotation.set(er.pit, er.yaw, roll, 'YXZ'); cam.fov += (58 + Math.min(27, er.v * .55) - cam.fov) * Math.min(1, dt * 3); }
     cam.updateProjectionMatrix(); qor.material.uniforms.k.value.copy(cam.position);
     bulut.forEach((b, i) => { b.material.opacity = .15 * ss((b.position.distanceTo(cam.position) - 5) / 20); });
     /* salyut jadvali */
@@ -222,18 +248,18 @@ if(a<0.||a>L){gl_Position=vec4(0,0,9,1);gl_PointSize=0.;return;}c=rang*al;vec4 m
     for (let i = raketa.length - 1; i >= 0; i--) { const r = raketa[i]; r.t += dt; const u = r.t / r.d; if (u >= 1) { r.fn(); raketa.splice(i, 1); continue; } const e = 1 - (1 - u) * (1 - u), y = r.p.y * e, x = r.x + (r.p.x - r.x) * e; for (let k = 0; k < 3; k++) zarra(x, y - k * .5, r.p.z, (Math.random() - .5) * 1.6, -4 - Math.random() * 4, (Math.random() - .5) * 1.6, FR[0][k % 2], 1, .5 + Math.random() * .3, .42); yangila(); }
     U.chaq.value *= Math.exp(-dt * 3.2); hemi.intensity = .5 + U.chaq.value * .9; hemi.color.set(0x5c7ee0).lerp(chaqR, cl(U.chaq.value * .45));
   }
-  let ox = 0, dts = [], ishla = true;
-  function kadr(n) { if (!ishla) return; requestAnimationFrame(kadr); if (document.hidden) { ox = n; return; } const dt = Math.min((n - ox) / 1000 || .016, .06); if (ox) dts.push(n - ox); ox = n; if (dts.length >= 45) { dts.sort((a, b) => a - b); const o = dts[22]; dts = []; if (o > 27 && DPR > .75) { DPR = Math.max(.75, DPR * (o > 42 ? .68 : .84)); olcham(); } } qadam(dt); comp.render(); }
+  let ox = 0, dts = [], ishla = true, yarim = 0;
+  function kadr(n) { if (!ishla) return; requestAnimationFrame(kadr); if (document.hidden) { ox = n; return; } const dt = Math.min((n - ox) / 1000 || .016, .06); if (ox) dts.push(n - ox); ox = n; const yig = dts.length; if (yig >= 40 || (yig >= 14 && dts[yig - 1] > 45 && dts[yig - 2] > 45)) { const q = dts.slice(2).sort((x, y) => x - y), o = q[q.length >> 1]; dts = []; if (o > 37 || (o > 24 && yarim++ < 2)) { if (!pasay() && o > 110 && hol === 'kut' && opt.uzildi) { ishla = false; return opt.uzildi(); } } } qadam(dt); chizish(); }
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); ishla = false; opt.uzildi && opt.uzildi(); }); cv.addEventListener('pointerdown', e => { er.ox = e.clientX; er.oy = e.clientY; er.tt = performance.now(); er.dx = er.dy = 0; if (hol === 'erkin') { er.bos = true; try { cv.setPointerCapture(e.pointerId); } catch (x) {} } });
   cv.addEventListener('pointermove', e => { if (!er.bos) return; const s = Math.min(innerWidth, innerHeight) * .24; er.dx = cl((e.clientX - er.ox) / s, -1.15, 1.15); er.dy = cl(-(e.clientY - er.oy) / s, -1.15, 1.15); });
   const qoy = e => { er.bos = false; er.dx = er.dy = 0; if (hol !== 'kut' && performance.now() - er.tt < 240 && Math.hypot(e.clientX - er.ox, e.clientY - er.oy) < 12) { const d = V(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, .5).unproject(cam).sub(cam.position).normalize(), p = cam.position.clone().addScaledVector(d, hol === 'erkin' ? 60 : son.d * 1.15); if (p.y > 8) portla(p, .8); } };
   cv.addEventListener('pointerup', qoy); cv.addEventListener('pointercancel', () => { er.bos = false; er.dx = er.dy = 0; });
   addEventListener('keydown', e => { if (hol === 'erkin') { er.tug[e.code] = true; if (/Arrow|Space/.test(e.code)) e.preventDefault(); } }); addEventListener('keyup', e => { er.tug[e.code] = false; });
   const api = {
-    ism(s) { ism = s; ekranChiz(); er.n = 0; }, uch() { hol = 'uch'; T0 = vaqt; sal = 2.4; nav = .5; eshF = 0; er.n = 0; roll = 0; },
-    ot() { if (hol === 'uch') { T0 = vaqt - TUG + .01; } }, erkin() { hol = 'erkin'; const e = new T.Euler().setFromQuaternion(cam.quaternion, 'YXZ'); er.yaw = e.y; er.pit = e.x; er.v = 6; er.qayt = 0; },
-    qayt() { if (hol !== 'erkin') return; er.p0 = cam.position.clone(); er.q0 = cam.quaternion.clone(); er.qayt = 1; hol = 'oxir'; T0 = vaqt - TUG; er.bos = false; roll = 0; }, bayram() { for (let i = 0; i < 16; i++) setTimeout(() => uchir(V((Math.random() * 2 - 1) * 45, 40 + Math.random() * 45, -30 - Math.random() * 30), 1.2), i * 210); },
-    qadam, chiz() { comp.render(); }, get hol() { return hol; }, olcham, get DPR() { return DPR; }, get tez() { return hol === 'erkin' ? er.v / 19 : hol === 'uch' ? .75 : 0; }, get chanaga() { return cam.position.distanceTo(chana.position); }, sifat(d) { DPR = d; olcham(); }, kam: cam, info: R.info };
+    ism(s) { ism = s; ekranChiz(); er.n = 0; }, uch() { hol = 'uch'; yt = 0; sal = 2.4; nav = .5; eshF = 0; er.n = 0; roll = 0; },
+    ot() { if (hol === 'uch') { yt = TUG - .01; } }, erkin() { hol = 'erkin'; const e = new T.Euler().setFromQuaternion(cam.quaternion, 'YXZ'); er.yaw = e.y; er.pit = e.x; er.v = 6; er.qayt = 0; },
+    qayt() { if (hol !== 'erkin') return; er.p0 = cam.position.clone(); er.q0 = cam.quaternion.clone(); er.qayt = 1; hol = 'oxir'; yt = TUG; er.bos = false; roll = 0; }, bayram() { for (let i = 0; i < 16; i++) setTimeout(() => uchir(V((Math.random() * 2 - 1) * 45, 40 + Math.random() * 45, -30 - Math.random() * 30), 1.2), i * 210); },
+    qadam, chiz: chizish, pasay, get daraja() { return daraja; }, get hol() { return hol; }, olcham, get DPR() { return DPR; }, tezlik(k) { er.k = k; }, get tez() { return hol === 'erkin' ? Math.min(1.6, er.v / 19) : hol === 'uch' ? .75 : 0; }, get chanaga() { return cam.position.distanceTo(chana.position); }, sifat(d) { DPR = d; olcham(); }, kam: cam, info: R.info };
   if (document.fonts) await document.fonts.load('700 60px Philosopher', 'Aбo').catch(() => {}); api.ism('');
   R.compile(S, cam); if (!opt.qolda) requestAnimationFrame(kadr); return api;
 }

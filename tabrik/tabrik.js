@@ -61,6 +61,8 @@ document.addEventListener('visibilitychange', () => { if (AC && yoqiq) document.
 $('boshla').onclick = () => { musiqa(); hol('uch'); D.uch(); if (kam) D.ot(); };
 $('otkaz').onclick = () => D.ot();
 $('uchish').onclick = () => { hol('erkin'); D.erkin(); $('maslahat').classList.remove('bildi'); };
+function tezlik() { const v = +$('iT').value; D && D.tezlik(.35 * Math.pow(10.6, v / 100)); $('tezlikN').textContent = v < 25 ? 'Sekin' : v < 55 ? 'O‘rtacha' : v < 82 ? 'Tez' : 'Raketa'; }
+$('iT').oninput = tezlik; tezlik();
 $('qayt').onclick = () => { D.qayt(); hol('oxir'); };
 { const c = $('dunyo'), d = $('dasta'), k = d.firstChild; let x = 0, y = 0, b = 0; const tur = () => document.body.dataset.hol === 'erkin';
   c.addEventListener('pointerdown', e => { if (!tur()) return; b = 1; x = e.clientX; y = e.clientY; d.style.left = x + 'px'; d.style.top = y + 'px'; k.style.transform = ''; d.classList.add('bor'); });
@@ -94,4 +96,4 @@ oqi(); ovozBelgi();
 const kuchsiz = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4;
 const past = () => Math.min(.46, Math.max(.3, ($('tabrik').offsetHeight - 62) / innerHeight));
 dunyo($('dunyo'), { kuchsiz, past, tovush, jaring, sen: () => H.m === 2, uzildi: oddiy, tugadi: () => hol('oxir'), yuklash: k => $('boshla').textContent = 'Yuklanmoqda… ' + Math.round(k * 90) + '%' })
-  .then(d => { D = window.D = d; d.ism(H.k); $('boshla').disabled = false; $('boshla').textContent = 'Uchib ko‘rish'; hol('tayyor'); }).catch(e => { console.error(e); oddiy(); });
+  .then(d => { D = window.D = d; d.ism(H.k); tezlik(); $('boshla').disabled = false; $('boshla').textContent = 'Uchib ko‘rish'; hol('tayyor'); }).catch(e => { console.error(e); oddiy(); });
