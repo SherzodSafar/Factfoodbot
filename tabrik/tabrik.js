@@ -1,6 +1,6 @@
 import { dunyo } from './dunyo.js';
 const $ = id => document.getElementById(id), hol = h => document.body.dataset.hol = h;
-const oddiy = () => location.replace('oddiy.html' + location.hash);
+const oddiy = () => location.replace('oddiy.html' + location.search + location.hash);
 const TURLAR = [
   ['Hammaga', 'Yangi yil xonadoningizga tinchlik, dasturxoningizga baraka, qalbingizga xotirjamlik olib kelsin. Boshlagan har bir ishingiz oxiriga yetsin!'],
   ['Ota-onaga', 'Duolaringiz bilan yuribmiz. Yangi yilda sog‘ligingiz mustahkam, ko‘nglingiz to‘q bo‘lsin. Baxtimizga doimo omon bo‘ling!'],
@@ -101,7 +101,7 @@ $('ochForma').onclick = () => { try { if (!$('iD').value) $('iD').value = localS
 $('forma').addEventListener('click', e => { if (e.target === $('forma')) $('forma').close(); });
 $('f').addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'yop') e.preventDefault(); });
 $('f').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.id === 'iK' ? $('iD').focus() : e.target.blur(); } });
-$('tg').onclick = () => { eslab(); hisob('ulash'); location.href = 'https://t.me/share/url?url=' + encodeURIComponent(havola()) + '&text=' + encodeURIComponent(gap()); };
+$('tg').onclick = () => { eslab(); if (window.VIDEO) { location.href = videoYubor(toza($('iK').value), toza($('iD').value), tanla); return; } hisob('ulash'); location.href = 'https://t.me/share/url?url=' + encodeURIComponent(havola()) + '&text=' + encodeURIComponent(gap()); };
 $('nusxa').onclick = async () => { eslab(); hisob('ulash'); const m = gap() + '\n' + havola(); let ok = false; try { await navigator.clipboard.writeText(m); ok = true; } catch (e) { const t = document.createElement('textarea'); t.value = m; $('f').append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) {} t.remove(); } $('xabar').textContent = ok ? 'Nusxalandi. Istalgan suhbatga qo‘ying.' : 'Nusxalanmadi. Telegram tugmasidan foydalaning.'; };
 if (navigator.share) $('boshqa').onclick = async () => { eslab(); try { await navigator.share({ text: gap(), url: havola() }); hisob('ulash'); } catch (e) {} }; else { $('boshqa').hidden = true; $('boshqa').parentNode.style.gridTemplateColumns = '1fr'; }
 $('korish').onclick = () => { eslab(); const h = (havola().split('#')[1] || ''); history.replaceState(null, '', location.pathname + (h ? '#' + h : '')); $('forma').close(); oqi(); hol('uch'); D.uch(); if (kam) D.ot(); };
@@ -111,3 +111,4 @@ const kuchsiz = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurr
 const past = () => Math.min(.54, Math.max(.3, ($('tabrik').offsetHeight - 22) / innerHeight));
 dunyo($('dunyo'), { kuchsiz, past, tovush, jaring, sen: () => H.m === 2, uzildi: oddiy, quti: qutiOch, tugadi: () => { hol('oxir'); hisob('oxir'); }, yuklash: k => $('boshla').textContent = 'Yuklanmoqda… ' + Math.round(k * 90) + '%' })
   .then(d => { D = window.D = d; d.ism(H.k); tezlik(); $('boshla').disabled = false; $('boshla').textContent = 'Uchib ko‘rish'; hol('tayyor'); }).catch(e => { console.error(e); oddiy(); });
+if (/[?&]yubor/.test(location.search)) $('ochForma').click();

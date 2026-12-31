@@ -139,7 +139,7 @@ $('ochForma').onclick = () => { try { if (!$('iD').value) $('iD').value = localS
 $('forma').addEventListener('click', e => { if (e.target === $('forma')) $('forma').close(); });
 $('f').addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'yop') e.preventDefault(); });
 $('f').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.id === 'iK' ? $('iD').focus() : e.target.blur(); } });
-$('tg').onclick = () => { eslab(); location.href = 'https://t.me/share/url?url=' + encodeURIComponent(havola()) + '&text=' + encodeURIComponent(gap()); };
+$('tg').onclick = () => { eslab(); if (window.VIDEO) { location.href = videoYubor(toza($('iK').value), toza($('iD').value), tanla); return; } location.href = 'https://t.me/share/url?url=' + encodeURIComponent(havola()) + '&text=' + encodeURIComponent(gap()); };
 $('nusxa').onclick = async () => { eslab(); const m = gap() + '\n' + havola(); let ok = false; try { await navigator.clipboard.writeText(m); ok = true; } catch (e) { const t = document.createElement('textarea'); t.value = m; $('f').append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) {} t.remove(); } $('xabar').textContent = ok ? 'Nusxalandi. Istalgan suhbatga qo‘ying.' : 'Nusxalanmadi. Telegram tugmasidan foydalaning.'; };
 if (navigator.share) $('boshqa').onclick = async () => { eslab(); try { await navigator.share({ text: gap(), url: havola() }); } catch (e) {} }; else { $('boshqa').hidden = true; $('boshqa').parentNode.style.gridTemplateColumns = '1fr'; }
 $('korish').onclick = () => { eslab(); const h = havola().split('#')[1] || ''; history.replaceState(null, '', location.pathname + (h ? '#' + h : '')); $('forma').close(); oqi(); zar = []; raketa = []; navbat = 0; keyingi = .3; scrollTo(0, 0); };
@@ -148,3 +148,4 @@ addEventListener('hashchange', () => { oqi(); navbat = 0; keyingi = 0; });
 let ol; addEventListener('resize', () => { clearTimeout(ol); ol = setTimeout(olcham, 120); });
 oqi(); ovozBelgi(); olcham(); if (document.fonts) document.fonts.load('700 40px Philosopher', 'Aбo'); requestAnimationFrame(kadr);
 })();
+if (/[?&]yubor/.test(location.search)) document.getElementById('ochForma').click();
